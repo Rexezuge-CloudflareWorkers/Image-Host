@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AppConfiguration, ConfigurationManager } from '@image-host/backend-services/config';
 import { sanitiseFileName } from '@image-host/backend-services/image';
-import { resetJwksCacheForTests } from '@image-host/backend-services/auth';
 import { escapeLike } from '@image-host/backend-data/dao/ImagesDAO';
 import { presentImage } from '@image-host/backend-data/presenters/ImagePresenter';
 import type { ImageRow } from '@image-host/shared/model';
@@ -73,14 +72,6 @@ describe('AppConfiguration', () => {
     expect(ConfigurationManager.auth.isDemoMode({ DEMO_MODE: 'true' })).toBe(true);
     expect(ConfigurationManager.auth.isDemoMode({ DEMO_MODE: 'TRUE' })).toBe(true);
     expect(ConfigurationManager.auth.isDemoMode({ DEMO_MODE: '1' })).toBe(false);
-  });
-});
-
-describe('JWKS cache', () => {
-  it('can be reset for a test that re-points the team domain', () => {
-    // The cache is process-wide and keyed by domain; without this a test would
-    // inherit another's memoized fetcher.
-    expect(() => resetJwksCacheForTests()).not.toThrow();
   });
 });
 

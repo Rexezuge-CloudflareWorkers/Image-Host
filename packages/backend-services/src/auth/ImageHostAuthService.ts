@@ -1,5 +1,7 @@
-import { createRemoteJWKSet, jwtVerify } from 'jose';
-import type { createRemoteJWKSet as CreateRemoteJWKSet } from 'jose';
+// The `accessAuth` subpath, not the barrel: the barrel also re-exports the
+// kit's chanfana/Hono helpers, which this package does not use.
+import { authenticateAccess, identityFromBinding } from '@rexezuge/http/accessAuth';
+import type { AccessIdentity } from '@rexezuge/http/accessAuth';
 import { InternalServerError, UnauthorizedError } from '@rexezuge/errors';
 import { log } from '@image-host/shared/utils/Logger';
 import { ConfigurationManager } from '../config';
@@ -15,35 +17,8 @@ import { ConfigurationManager } from '../config';
  */
 export interface AccessIdentityContext {
   access?: {
-    getIdentity: () => Promise<{ email?: string | null } | null>;
+    getIdentity: () => Promise<AccessIdentity | null | undefined>;
   };
-}
-
-/**
- * One remote JWKS per team domain, cached process-wide.
- *
- * A fresh `createRemoteJWKSet` per request re-fetches `/cdn-cgi/access/certs`
- * on every verification, which puts the team domain's latency on the hot auth
- * path and makes an Access outage an outage of every authenticated request —
- * including ones a cached key would have verified.
- */
-const jwksCache = new Map<string, ReturnType<typeof CreateRemoteJWKSet>>();
-
-function remoteJwksFor(teamDomain: string): ReturnType<typeof CreateRemoteJWKSet> {
-  const url = `${teamDomain}/cdn-cgi/access/certs`;
-  let jwks = jwksCache.get(url);
-  if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(url));
-    jwksCache.set(url, jwks);
-  }
-  return jwks;
-}
-
-/**
-Test-only: drop the memoized fetchers so a test does not inherit another's cache.
-*/
-export function resetJwksCacheForTests(): void {
-  jwksCache.clear();
 }
 
 const DEMO_USER_EMAIL = 'demo@image-host.invalid';
@@ -97,8 +72,13 @@ export class ImageHostAuthService {
       return ImageHostAuthService.verifyAccessJwt(request, teamDomain, policyAud);
     }
 
-    const identity = await accessCtx?.access?.getIdentity?.().catch(() => null);
-    const email = identity?.email;
+    // The kit reads it: a rejected read is "no identity", and an identity whose
+    // email is unverified (`email_verified === false`) or malformed is refused
+    // rather than trusted — the binding used to be taken at its word.
+    const access = accessCtx?.access;
+    const email: string | null = await identityFromBinding(
+      access ? { getIdentity: async () => (await access.getIdentity()) ?? undefined } : undefined,
+    );
     if (email) return email;
 
     return ImageHostAuthService.verifyAccessJwt(request, teamDomain, policyAud);
@@ -119,21 +99,17 @@ export class ImageHostAuthService {
       throw new UnauthorizedError('Missing required JWT verification configuration.');
     }
 
+    // Signature, issuer, audience and the email claim are the kit's
+    // (`@rexezuge/http`): it refuses a token whose `email_verified` is `false`
+    // and an `email` claim that is not a well-formed address, both of which this
+    // verifier used to accept. It caches one JWKS fetcher per team domain.
+    // Bypasses are off here — demo and dev are decided above, with this repo's
+    // production guard — and no binding is passed, so a failure stays a failure.
     try {
-      const { payload } = await jwtVerify(token, remoteJwksFor(teamDomain), {
-        issuer: teamDomain,
-        audience: policyAud,
-      });
-      const email = payload.email;
-      if (typeof email !== 'string' || email.length === 0) {
-        throw new UnauthorizedError('No email found in JWT token.');
-      }
-      return email;
+      return await authenticateAccess(request, undefined, { bypassAllowed: false, teamDomain, policyAud });
     } catch (error) {
-      // The `jose` message names the expected issuer and audience, and a cert
-      // fetch failure quotes the endpoint. Log it, answer generically: a client
-      // learns that verification failed and nothing about how this is configured.
-      if (error instanceof UnauthorizedError) throw error;
+      // The kit answers every rejection with one generic sentence; log it and
+      // keep this repo's message, so a client learns nothing about the config.
       log.warn('JWT verification failed:', { error: error instanceof Error ? error.message : error });
       throw new UnauthorizedError('JWT verification failed.');
     }

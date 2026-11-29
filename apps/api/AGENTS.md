@@ -38,14 +38,15 @@ Scope: `apps/api/**`. Parent index: [`../../AGENTS.md`](../../AGENTS.md). Runtim
 
 1. **`DEMO_MODE`** — a read-only showcase with a fixed identity.
 2. **`DEV_AUTH_EMAIL`** — `wrangler dev` and the integration suite. Read before verification and **refused under `production`**, or a value promoted from `.dev.vars` would authenticate every caller as that address.
-3. **JWT** (`jose` `jwtVerify` + `createRemoteJWKSet`) when `TEAM_DOMAIN` _and_ `POLICY_AUD` are both set.
-4. **`ctx.access.getIdentity()`** — the same-account one-click Access case.
+3. **JWT** (`@rexezuge/http`'s `authenticateAccess`) when `TEAM_DOMAIN` _and_ `POLICY_AUD` are both set.
+4. **`ctx.access.getIdentity()`** via `@rexezuge/http`'s `identityFromBinding` — the same-account one-click Access case.
 5. Last resort: re-run the JWT verify without config, which fails on missing config.
 
 Two details are load-bearing, not stylistic:
 
-- **JWKS is memoized per team domain, process-wide.** A fresh `createRemoteJWKSet` per request re-fetches `/cdn-cgi/access/certs` on every verification, putting the team domain's latency on the hot auth path and making an Access outage an outage of every authenticated request — including ones a cached key would have verified.
-- **The `jose` detail is logged; the client gets a generic `UnauthorizedError`.** `jose`'s message names the expected issuer and audience and can quote the cert-fetch endpoint.
+- **The kit owns the claim policy.** Steps 3 and 4 refuse an identity whose `email_verified` is `false` or whose email is not a well-formed address, and return it lowercased. The demo/dev bypasses stay local because the production guard is this repo's.
+- **JWKS is memoized per team domain, process-wide** (inside the kit). A fresh `createRemoteJWKSet` per request re-fetches `/cdn-cgi/access/certs` on every verification, putting the team domain's latency on the hot auth path and making an Access outage an outage of every authenticated request — including ones a cached key would have verified.
+- **The verifier's detail is logged; the client gets a generic `UnauthorizedError`.** A verifier message can name the expected issuer and audience and quote the cert-fetch endpoint.
 
 **Never trust `Cf-Access-Authenticated-User-Email`.** It is a claim the client sent. Identity comes from `ctx.access` (platform-verified) or a verified assertion. The constant is deliberately absent from `packages/shared/src/constants/Headers.ts` so a grep finds its absence.
 
