@@ -384,9 +384,6 @@ importers:
       i18next:
         specifier: ^27.2.9
         version: 27.2.10(typescript@6.0.3)
-      jose:
-        specifier: ^6.2.11
-        version: 6.2.12
       lucide-react:
         specifier: 1.80.0
         version: 1.80.0(@types/react@19.3.0)(react@19.3.0)
