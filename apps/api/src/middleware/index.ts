@@ -1,4 +1,3 @@
-export { MiddlewareHandlers } from './MiddlewareHandlers';
-export { getScope, noStoreHandler, scopeMiddleware } from './scopeMiddleware';
-export { SECURITY_HEADERS, securityHeaders } from './securityHeaders';
-export type { AppEnv, AppVariables, ImageHostContext } from '@/types';
+export { DEMO_USER_EMAIL, userAuthentication } from './authentication';
+export { getScope, scopeMiddleware } from './scopeMiddleware';
+export type { ApiApp, ApiContext, ApiEnv, ApiVariables, RawApiApp } from '@/types';

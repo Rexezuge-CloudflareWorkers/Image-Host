@@ -22,9 +22,12 @@ export const ListImagesQuerySchema = z.object({
   q: z
     .string()
     .max(200)
-    .transform((value) => value.trim())
-    .transform((value) => (value.length > 0 ? value : undefined))
-    .optional(),
+    // `nullish`, not `optional`: chanfana's query parser turns `?q=` into `null` before the schema sees it, so a
+    // string-only schema answers 400 to the cleared search box instead of treating it as absent.
+    // TODO(sdk): chanfana (via the kit's registerContract) should leave an empty query value as an empty string.
+    .nullish()
+    .transform((value) => value?.trim() ?? '')
+    .transform((value) => (value.length > 0 ? value : undefined)),
 });
 
 export type ListImagesQuery = z.infer<typeof ListImagesQuerySchema>;

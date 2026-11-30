@@ -1,10 +1,8 @@
-import type { Hono } from 'hono';
 import { NotFoundError } from '@rexezuge/errors';
 import { Tokens } from '@image-host/backend-services/composition';
 import { mimeForFileName } from '@image-host/shared/utils';
 import { getScope } from '@/middleware';
-import type { AppEnv, ImageHostContext } from '@/types';
-import { handle } from '@/errors/routeHelpers';
+import type { ApiContext, RawApiApp } from '@/types';
 
 /**
  * The slug shape `makeSlug` produces: 16 characters from a 62-character alphabet.
@@ -23,18 +21,16 @@ const SLUG_SHAPE = /^[A-Z0-9]{8,64}$/i;
  * write these routes perform is anonymous view telemetry, which is fire-and-forget
  * inside `waitUntil` and never affects the response.
  */
-export function registerPublicRoutes(app: Hono<AppEnv>): void {
-  app.get('/health', (c) => handle(async () => c.json({ ok: true, service: 'image-host' })));
+export function registerPublicRoutes(app: RawApiApp): void {
+  app.get('/health', (c) => c.json({ ok: true, service: 'image-host' }));
 
-  app.get('/i/:slug', (c) =>
-    handle(async () => {
-      const slug = c.req.param('slug');
-      if (!SLUG_SHAPE.test(slug)) {
-        throw new NotFoundError('Image not found.');
-      }
-      return serveSharedImage(c, slug);
-    }),
-  );
+  app.get('/i/:slug', async (c) => {
+    const slug = c.req.param('slug');
+    if (!SLUG_SHAPE.test(slug)) {
+      throw new NotFoundError('Image not found.');
+    }
+    return serveSharedImage(c, slug);
+  });
 }
 
 /**
@@ -55,7 +51,7 @@ export function registerPublicRoutes(app: Hono<AppEnv>): void {
  *    `attachment`, which made every shared image download rather than render.
  *    Images are meant to be embedded.
  */
-async function serveSharedImage(c: ImageHostContext, slug: string): Promise<Response> {
+async function serveSharedImage(c: ApiContext, slug: string): Promise<Response> {
   const images = await getScope(c).get(Tokens.ImageService);
 
   const row = await images.resolveShare(slug);

@@ -1,19 +1,21 @@
-import type { Context } from 'hono';
+import type { ApiApp as KitApiApp, FamilyContext, FamilyEnv } from '@rexezuge/http/hono';
+import type { Hono } from 'hono';
 import type { Container } from '@image-host/backend-services/composition';
 
 /**
- * What the middleware chain publishes on the Hono context.
- *
- * Named properties rather than an index signature, so `c.get('Scope')` is typed
- * and a typo is a compile error. Both are `set` by middleware before any route
- * handler runs: `Scope` by `scopeMiddleware` on `*`, and
- * `AuthenticatedUserEmailAddress` by `userAuthentication` on `/user/*`.
- */
-export interface AppVariables {
+What this worker adds to the kit's typed context: the per-request service container, published by `scopeMiddleware`
+before any data route runs. The caller's address is the kit's own `AuthenticatedUserEmailAddress`.
+*/
+interface ApiVariables {
   Scope: Container;
-  AuthenticatedUserEmailAddress: string;
 }
 
-export type AppEnv = { Bindings: Env; Variables: AppVariables };
+type ApiApp = KitApiApp<Env, ApiVariables>;
+type ApiEnv = FamilyEnv<Env, ApiVariables>;
+type ApiContext = FamilyContext<Env, ApiVariables>;
+/**
+The raw Hono instance the kit hands to `routes(app, { hono })`.
+*/
+type RawApiApp = Hono<ApiEnv>;
 
-export type ImageHostContext = Context<AppEnv>;
+export type { ApiApp, ApiContext, ApiEnv, ApiVariables, RawApiApp };

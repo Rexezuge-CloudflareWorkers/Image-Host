@@ -1,45 +1,28 @@
 import type { Next } from 'hono';
 import { createRequestScope, type Container } from '@image-host/backend-services/composition';
-import { CACHE_CONTROL_NO_STORE } from '@image-host/shared/constants';
-import type { ImageHostContext } from '@/types';
-
-const SCOPE_KEY = 'Scope';
+import type { ApiContext } from '@/types';
 
 /**
  * Installs one `Container` per request.
  *
- * Middleware order matters here: registered on `*` after the shell and health
- * routes, so every *data* route resolves services through `getScope(c)` rather
- * than each minting its own container. One container means one `ImagesDAO` and one
- * Telegram client per request, and it is what lets a unit test swap one
- * collaborator without the route knowing.
+ * Mounted as the kit's `beforeAuth` hook, so every *data* route, including the anonymous `GET /i/:slug`, resolves
+ * services through `getScope(c)` rather than each minting its own container. One container means one `ImagesDAO`
+ * and one Telegram client per request, and it is what lets a unit test swap one collaborator.
  */
-export async function scopeMiddleware(c: ImageHostContext, next: Next): Promise<void> {
-  c.set(SCOPE_KEY, createRequestScope(c.env));
+async function scopeMiddleware(c: ApiContext, next: Next): Promise<void> {
+  c.set('Scope', createRequestScope(c.env));
   await next();
 }
 
 /**
-The request's container. Throws rather than returning undefined — a missing scope is a wiring bug.
+The request's container. Throws rather than returning undefined: a missing scope is a wiring bug.
 */
-export function getScope(c: ImageHostContext): Container {
-  const scope = c.get(SCOPE_KEY);
+function getScope(c: Pick<ApiContext, 'get'>): Container {
+  const scope = c.get('Scope');
   if (!scope) {
-    throw new Error('No request scope. Is scopeMiddleware registered on this route?');
+    throw new Error('No request scope. Is scopeMiddleware registered as a beforeAuth hook?');
   }
   return scope;
 }
 
-/**
- * Marks a response as uncacheable.
- *
- * Registered *first* in the chain so it wraps everything downstream: it awaits
- * `next()` and then sets the header, so a handler that returns early — an
- * authentication failure returning its JSON directly — still gets it. Without
- * this ordering a 401 could be served from a shared cache, which is how an
- * expired session outlives its own token.
- */
-export async function noStoreHandler(c: ImageHostContext, next: Next): Promise<void> {
-  await next();
-  c.res.headers.set('Cache-Control', CACHE_CONTROL_NO_STORE);
-}
+export { getScope, scopeMiddleware };

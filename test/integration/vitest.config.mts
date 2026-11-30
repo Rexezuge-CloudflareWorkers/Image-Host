@@ -29,7 +29,7 @@ const migrationSql = migrationEntries.map((entry) => entry.sql).join('\n\n');
 export default defineIntegrationVitestConfig({
   scope: '@image-host',
   root: new URL('../../', import.meta.url).href,
-  packages: ['shared', 'backend-data', 'provider-clients', 'backend-services'],
+  packages: ['shared', 'backend-data', 'provider-clients', 'backend-services', 'contracts'],
   include: ['test/integration/**/*.int.test.ts'],
   plugins: [
     cloudflareTest({

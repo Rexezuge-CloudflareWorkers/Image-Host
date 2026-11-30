@@ -10,8 +10,7 @@ import { fakeEnv, type FakeD1 } from '../helpers/fakeD1';
  * The prune itself is covered where it lives (`ViewLogRetentionService`,
  * `ImageViewsDAO`); what this file exists for is the *wiring*: the handler must
  * resolve the service through the composition root — the same way a route does —
- * and must let a failure escape rather than swallow it, because a swallowed
- * error on a cron path leaves only the absence of a log line to infer from.
+ * and a failure must reach the log (the kit's worker base reports it, redacted).
  *
  * Calls go through `ImageHostWorker`'s default export — the object the runtime
  * actually invokes — rather than `handleScheduled` directly, so the `scheduled`
@@ -77,7 +76,7 @@ describe('the scheduled entrypoint', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await worker.scheduled(scheduledEvent(), env);
+    await worker.scheduled(scheduledEvent(), env, {} as ExecutionContext);
 
     // Read back through the DAO the service writes through: the log line is the
     // handler's claim, the surviving row is the evidence.
@@ -85,7 +84,11 @@ describe('the scheduled entrypoint', () => {
     const survivors = await views.listForImage(imageId, OWNER);
     expect(survivors.map((view) => view.viewed_at)).toEqual([recent]);
 
-    expect(info).toHaveBeenCalledWith('View-log prune complete.', expect.objectContaining({ cron: '17 3 * * *', deleted: 1 }));
+    expect(info).toHaveBeenCalledWith(
+      expect.stringContaining('[INFO]'),
+      'View-log prune complete.',
+      expect.objectContaining({ cron: '17 3 * * *', deleted: 1 }),
+    );
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -100,24 +103,29 @@ describe('the scheduled entrypoint', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await worker.scheduled(scheduledEvent(), env);
+    await worker.scheduled(scheduledEvent(), env, {} as ExecutionContext);
 
     // The ceiling exists so one invocation cannot outrun its budget; the warn is
     // what keeps the deferred remainder visible instead of inferring it from a
     // log that is only shrinking faster than it should.
     expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('[WARN]'),
       expect.stringContaining('batch ceiling'),
       expect.objectContaining({ deleted: VIEW_LOG_PRUNE_MAX_BATCHES * VIEW_LOG_PRUNE_BATCH_SIZE }),
     );
     expect(info).not.toHaveBeenCalled();
   });
 
-  it('propagates a failure instead of reporting a completed run', async () => {
-    // A binding that is absent at runtime is the honest stand-in: it is exactly
-    // the shape the platform hands over when something is misconfigured, and the
-    // handler must reject so the invocation is marked failed.
+  it('contains a failure in the base worker and reports it redacted, never the thrown message', async () => {
+    // A binding that is absent at runtime is the honest stand-in: it is exactly the shape the platform hands over when
+    // something is misconfigured. The kit's worker base logs a throw (its class name only, never the message, which
+    // can name tables) and contains it, so the invocation is not retried by the platform.
     const { env } = fakeEnv({ ImageHostDB: undefined });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await expect(worker.scheduled(scheduledEvent(), env)).rejects.toThrow(/Failed to delete old rows from image_views/);
+    await expect(worker.scheduled(scheduledEvent(), env, {} as ExecutionContext)).resolves.toBeUndefined();
+
+    expect(error).toHaveBeenCalled();
+    expect(JSON.stringify(error.mock.calls)).not.toContain('image_views');
   });
 });

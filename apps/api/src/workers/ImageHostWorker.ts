@@ -1,117 +1,124 @@
-import { Hono } from 'hono';
-import { MiddlewareHandlers, noStoreHandler, scopeMiddleware, securityHeaders } from '@/middleware';
-import type { AppEnv } from '@/types';
-import { registerPublicRoutes } from './routes/PublicRoutes';
-import { registerUserRoutes } from './routes/UserRoutes';
-import { handleScheduled } from './scheduled';
-import { toErrorResponse } from '@/errors/routeHelpers';
+import { isD1DailyLimitError } from '@rexezuge/d1';
+import { createApiApp } from '@rexezuge/http/hono';
+import { AbstractEntrypointWorker, createLogger } from '@rexezuge/runtime';
+import type { WorkerExecutionContext, WorkerScheduledController } from '@rexezuge/runtime';
+import { AppConfiguration } from '@image-host/backend-services/config';
+import { MAX_UPLOAD_BYTES } from '@image-host/shared/constants';
 import { SPA_HTML } from '@/generated/spa-shell';
+import { scopeMiddleware, userAuthentication } from '@/middleware';
+import type { ApiApp, ApiVariables } from '@/types';
+import { registerPublicRoutes } from './routes/PublicRoutes';
+import { registerContractRoutes, registerUploadRoute } from './routes/UserRoutes';
+import { handleScheduled } from './scheduled';
+
+/**
+The ceiling for every JSON body. Only the upload path takes more.
+*/
+const DEFAULT_MAX_BODY_BYTES = 1_048_576;
+
+/**
+ * Multipart framing (boundary lines and part headers) added to the file's own bytes. The service enforces the exact
+ * file limit; this slack only keeps the edge guard from rejecting a file that is within it.
+ */
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+
+/**
+The one path that takes a file: `POST /user/images`. An exact match, so no other `/user/images/...` path gets the large ceiling.
+*/
+const UPLOAD_PATH = '/user/images';
+
+/**
+ * The `Cross-Origin-Resource-Policy` of a share-link response.
+ *
+ * The kit sets `same-origin` on every response, which makes a browser refuse to render `<img src="https://host/i/...">`
+ * on any other site: the one thing a share link exists to do. Only `GET /i/:slug` is relaxed, after the kit has
+ * answered, so every other path keeps the strict header.
+ * TODO(sdk): a per-path `Cross-Origin-Resource-Policy` override in `createApiApp` would remove this wrapper.
+ */
+const SHARE_PATH = /^\/i\/[^/]+$/;
+
+function allowCrossOriginEmbedding(request: Request, response: Response): Response {
+  if (request.method !== 'GET' || !SHARE_PATH.test(new URL(request.url).pathname) || response.status !== 200) return response;
+  const relaxed = new Response(response.body, response);
+  relaxed.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  return relaxed;
+}
 
 /**
  * Builds the application.
- *
- * A factory rather than a module-level singleton so a test can construct an
- * isolated app without the previous one's middleware chain, and so the ordering
- * below is visible in one place instead of implied by import order.
  *
  * ### Route surfaces
  *
  * Two, and the split is the security design rather than a routing convenience:
  *
- * - **`/user/*` is the human surface and sits behind Cloudflare Access.** Upload,
- *   management and the console live here.
- * - **Everything else is public.** `GET /i/:slug` has to work in an `<img src>`
- *   with no cookie, no header and no session — that is what makes a shared link
- *   sharable — and `GET /` serves the SPA shell so an anonymous visitor sees a
- *   landing page instead of a login redirect.
- *
- * The client's auth state is discovered by probing `GET /user/me` (see
- * `UserRoutes`), not by the server choosing which document to send.
+ * - **`/user/*` is the human surface and sits behind Cloudflare Access.** Upload, management and the console live
+ *   here, with the kit's origin guard (a mutation with neither `Origin` nor `Referer` is rejected), content-type
+ *   guard and body ceiling.
+ * - **Everything else is public.** `GET /i/:slug` has to work in an `<img src>` with no cookie, no header and no
+ *   session, and `GET /` serves the SPA shell so an anonymous visitor sees a landing page instead of a login
+ *   redirect. The client's auth state is discovered by probing `GET /user/me`, not by the server choosing a document.
  */
-export function createApp(): Hono<AppEnv> {
-  const app = new Hono<AppEnv>();
+function createImageHostApp(): ApiApp {
+  return createApiApp<Env, ApiVariables>({
+    logger: (env) => createLogger('api', 'Rexezuge-CloudflareWorkers/Image-Host', env),
+    // Only private surfaces are `no-store`. `/i/:slug` keeps its own `immutable` caching and `/health` stays cacheable.
+    sensitivePaths: ['/user/', '/docs', '/openapi.json'],
+    docs: { info: { title: 'Image Host', version: '1' } },
+    hardening: {
+      // Every guard stays on. The one loosening is a larger ceiling for the upload path, taken from `MAX_UPLOAD_BYTES`.
+      maxBodyBytes: (env) => ({
+        default: DEFAULT_MAX_BODY_BYTES,
+        paths: [
+          { match: UPLOAD_PATH, maxBytes: AppConfiguration.fromEnv(env).getMaxUploadBytes(MAX_UPLOAD_BYTES) + MULTIPART_OVERHEAD_BYTES },
+        ],
+      }),
+      // The upload is multipart, which no JSON path may send. Excluding exactly this path (and nothing under it) is
+      // narrower than adding multipart to `allowed` for every `/user/*` mutation, and it fails closed: the route's own
+      // form parser answers 400 to a body that is not multipart.
+      contentType: { exclude: [UPLOAD_PATH] },
+    },
+    errors: {
+      dailyLimit: isD1DailyLimitError,
+    },
+    hooks: { beforeAuth: [scopeMiddleware] },
+    auth: {
+      '/user/*': userAuthentication(),
+      // The generated OpenAPI document describes the management surface; it is no more public than that surface.
+      '/docs': userAuthentication(),
+      '/openapi.json': userAuthentication(),
+    },
+    rateLimits: [{ path: '/user/*', keyPrefix: 'user', windowMs: 60_000, max: 300 }],
+    routes: (app, { hono }) => {
+      registerPublicRoutes(hono);
+      registerContractRoutes(app);
+      registerUploadRoute(hono);
 
-  // First, so even the shell and the health check carry them.
-  app.use('*', securityHeaders());
-
-  // The global mask. `handle()` covers route bodies; this covers middleware, the SPA
-  // catch-all, and anything Hono raises outside a handler, so there is no path to
-  // the client that skips the mask.
-  //
-  // It routes through `toErrorResponse` rather than masking unconditionally,
-  // because middleware raises `ServiceError`s too: `csrfProtection` raises
-  // `ForbiddenError` and `userAuthentication` raises `UnauthorizedError`. Masking
-  // those as 500 would answer a rejected cross-origin mutation and an expired
-  // session with "Internal Server Error" — which is a lie the SPA cannot act on,
-  // and the reason the auth probe treats any non-200 as "not signed in" while a
-  // 500 means something else entirely.
-  app.onError((error) => toErrorResponse(error));
-
-  // The public shell. Served to everyone: the SPA renders an anonymous landing
-  // page or the console depending on what `GET /user/me` reports. Navigating to
-  // `/user/` instead is what triggers the Zero Trust login flow.
-  app.get('/', (c) => c.html(SPA_HTML));
-
-  // Preserves the query string across the redirect, so a deep link that was
-  // rewritten to `/user` does not silently lose its parameters.
-  app.get('/user', (c) => c.redirect('/user/' + new URL(c.req.url).search));
-
-  // The scope must exist before **any** data route, including the public ones:
-  // `GET /i/:slug` resolves through the container to read the row and to reach
-  // the Telegram client. Registered above `registerPublicRoutes` on purpose — the
-  // ordering here is load-bearing, not incidental.
-  app.use('*', scopeMiddleware);
-
-  registerPublicRoutes(app);
-
-  // Order within `/user/*`:
-  //   noStore → csrf → authenticate
-  // `noStore` is first because it awaits `next()` and then sets the header, so a
-  // handler that returns early — an auth failure returning its JSON directly —
-  // still gets it. `csrf` precedes `authenticate` because a rejected cross-origin
-  // mutation should not cost a JWKS round-trip.
-  app.use('/user/*', noStoreHandler);
-  app.use('/user/*', MiddlewareHandlers.csrfProtection());
-  app.use('/user/*', MiddlewareHandlers.userAuthentication());
-
-  registerUserRoutes(app);
-
-  /**
-   * The SPA catch-all.
-   *
-   * Serves the shell for `/user/*` — the authenticated console, and any
-   * client-side route beneath it — and 404s everything else.
-   *
-   * `/i/` is an exact registered route so it can never reach here, but the guard is
-   * written explicitly rather than relying on that: a catch-all that falls through
-   * would answer a dead share link with a 200 and an HTML page, which reads to the
-   * caller as a working image.
-   */
-  app.get('*', (c) => {
-    const path = new URL(c.req.url).pathname;
-    return path.startsWith('/user/') ? c.html(SPA_HTML) : c.notFound();
+      // The public shell. Served to everyone: the SPA renders an anonymous landing page or the console depending on
+      // what `GET /user/me` reports. Navigating to `/user/` instead is what triggers the Zero Trust login flow.
+      hono.get('/', (c) => c.html(SPA_HTML));
+      // Preserves the query string across the redirect, so a deep link that was rewritten to `/user` keeps it.
+      hono.get('/user', (c) => c.redirect('/user/' + new URL(c.req.url).search));
+      // The SPA catch-all: the shell for `/user/*` (the authenticated console and any client-side route under it), and
+      // a 404 envelope for everything else, so a dead share link never answers 200 with an HTML page.
+      hono.get('*', (c, next) => (new URL(c.req.url).pathname.startsWith('/user/') ? c.html(SPA_HTML) : next()));
+    },
   });
-
-  return app;
 }
 
-const app = createApp();
+class ImageHostWorker extends AbstractEntrypointWorker {
+  private readonly app: ApiApp = createImageHostApp();
 
-export default {
-  // `await` rather than returning the promise directly: Hono's `fetch` may answer
-  // synchronously on a cache hit, and a `fetch` handler typed as returning a bare
-  // `Promise<Response>` is a lie the Workers runtime would not catch at compile
-  // time but would at runtime.
-  fetch: async (request: Request, env: Env, ctx: ExecutionContext): Promise<Response> => app.fetch(request, env, ctx),
+  protected async onRequest(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
+    return allowCrossOriginEmbedding(request, await this.app.fetch(request, env, ctx as unknown as ExecutionContext));
+  }
 
   /**
-   * The cron surface: the daily `image_views` retention prune. One trigger (see
-   * `apps/api/wrangler.template.jsonc`), so the handler does not branch on
-   * `event.cron` — a second cadence would be the point to add that branch, and
-   * to keep the expression and the branch in sync the way Edge-Git's
-   * `SEARCH_TICK_CRON` documents.
+   * The cron surface: the daily `image_views` retention prune. One trigger (see `apps/api/wrangler.template.jsonc`), so
+   * the handler does not branch on `event.cron`. The base class logs a throw and contains it.
    */
-  scheduled: async (event: ScheduledController, env: Env): Promise<void> => handleScheduled(event, env),
-};
+  protected override async onScheduled(event: WorkerScheduledController, env: Env): Promise<void> {
+    await handleScheduled(event, env);
+  }
+}
 
-export { type AppEnv } from '@/types';
+export { createImageHostApp, ImageHostWorker };
