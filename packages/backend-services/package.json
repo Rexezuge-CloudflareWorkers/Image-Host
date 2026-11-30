@@ -7,7 +7,6 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./auth": "./src/auth/index.ts",
     "./composition": "./src/composition/index.ts",
     "./config": "./src/config/index.ts",
     "./image": "./src/image/index.ts",
@@ -20,9 +19,8 @@
     "@image-host/backend-data": "workspace:*",
     "@image-host/provider-clients": "workspace:*",
     "@image-host/shared": "workspace:*",
-    "@rexezuge/errors": "1.9.0",
-    "@rexezuge/shared": "1.9.2",
-    "jose": "^6.2.11"
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/shared": "catalog:"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

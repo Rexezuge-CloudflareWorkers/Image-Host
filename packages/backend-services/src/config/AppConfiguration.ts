@@ -18,6 +18,11 @@ export interface ImageHostEnv {
   LOG_LEVEL?: string;
 }
 
+/**
+The only environments that may use the dev/demo bypasses.
+*/
+const BYPASS_ENVIRONMENTS: ReadonlySet<string> = new Set(['development', 'dev', 'local', 'test']);
+
 export class AppConfiguration {
   private static readonly cache = new WeakMap<object, AppConfiguration>();
 
@@ -33,18 +38,16 @@ export class AppConfiguration {
     return configuration;
   }
 
+  /**
+   * The deployment environment, lower-cased. An unset or blank `ENVIRONMENT` is `production`: a deploy that forgets the
+   * variable gets the strict answer, so the local bypasses below stay off.
+   */
   public getEnvironment(): string {
-    return this.trimmed(this.env.ENVIRONMENT) ?? 'development';
+    return this.trimmed(this.env.ENVIRONMENT)?.toLowerCase() ?? 'production';
   }
 
   /**
-   * `production` is the literal string.
-   *
-   * Not `prod`, not "anything that isn't development", not "unset". Several
-   * security gates below refuse to authenticate under this predicate, and a
-   * loose reading would turn a typo into a bypass — so an unrecognised value is
-   * treated as *not* production by `isProduction` but is visible in
-   * `getEnvironment`, and the dev-auth guard logs loudly either way.
+   * `production` is the literal string (case-insensitive), or the absence of any environment.
    */
   public isProduction(): boolean {
     return this.getEnvironment() === 'production';
@@ -55,16 +58,15 @@ export class AppConfiguration {
   }
 
   /**
-   * Whether the local-only authentication bypass may be honoured.
+   * Whether the local-only bypasses (`DEV_AUTH_EMAIL`, `DEMO_MODE`) may be honoured.
    *
-   * This is the predicate `DEV_AUTH_EMAIL` is gated on, and it is
-   * environment-only on purpose: gating it on "is the var set" instead would make
-   * a `.dev.vars` file promoted into a deployment authenticate every caller as
-   * one address. Reading it before verifying anything is deliberate — the bypass
-   * is the one path that does not need a token to be present.
+   * An **allow-list** on `ENVIRONMENT`: only a name that says "local" or "test" qualifies. A deny-list
+   * (`!== 'production'`) would open authentication for `staging`, `Preview` and a misspelled `prodcution`,
+   * and treating an unset variable as development would do the same for a deploy that forgot it. The kit's
+   * `accessAuth` takes this as `devBypass.allowed`, and also gates demo mode on it.
    */
   public isBypassAllowed(): boolean {
-    return !this.isProduction();
+    return BYPASS_ENVIRONMENTS.has(this.getEnvironment());
   }
 
   public getDevAuthEmail(): string | undefined {

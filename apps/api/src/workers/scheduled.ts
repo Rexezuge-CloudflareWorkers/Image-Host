@@ -33,7 +33,7 @@ import { log } from '@image-host/shared/utils/Logger';
  * sequence of independent batches, and the next run continues where this one
  * stopped.
  */
-export async function handleScheduled(event: ScheduledController, env: Env): Promise<void> {
+export async function handleScheduled(event: Pick<ScheduledController, 'cron'>, env: Env): Promise<void> {
   const scope = createRequestScope(env);
   const retention = await scope.get(Tokens.ViewLogRetentionService);
 

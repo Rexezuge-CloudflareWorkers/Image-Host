@@ -10,9 +10,16 @@
   "dependencies": {
     "@image-host/backend-data": "workspace:*",
     "@image-host/backend-services": "workspace:*",
+    "@image-host/contracts": "workspace:*",
     "@image-host/shared": "workspace:*",
-    "@rexezuge/errors": "1.9.0",
-    "hono": "^4.13.16"
+    "@rexezuge/contracts": "catalog:",
+    "@rexezuge/d1": "catalog:",
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/http": "catalog:",
+    "@rexezuge/runtime": "catalog:",
+    "chanfana": "^3.4.0",
+    "hono": "^4.13.16",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

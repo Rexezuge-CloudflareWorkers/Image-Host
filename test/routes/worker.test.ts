@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '@image-host/api/workers/ImageHostWorker';
+import { createImageHostApp } from '@image-host/api/workers/ImageHostWorker';
 import { fakeEnv } from '../helpers/fakeD1';
 import { testContext, json, type ErrorEnvelope } from '../helpers/worker';
 import { urlOf } from '../helpers/fetchUrl';
@@ -13,7 +13,7 @@ import { urlOf } from '../helpers/fetchUrl';
  * `fetch` handler through workerd.
  */
 
-const app = createApp();
+const app = createImageHostApp();
 
 /**
 The upload flow's Telegram call, stubbed.
@@ -142,6 +142,7 @@ describe('GET /i/:slug', () => {
     );
     const blocked = await call(`/user/images/${image.id}/block`, {
       method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ blocked: true }),
     });
     expect(blocked.status).toBe(200);

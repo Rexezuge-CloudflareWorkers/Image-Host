@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AppConfiguration, ConfigurationManager } from '@image-host/backend-services/config';
 import { sanitiseFileName } from '@image-host/backend-services/image';
-import { resetJwksCacheForTests } from '@image-host/backend-services/auth';
 import { escapeLike } from '@image-host/backend-data/dao/ImagesDAO';
 import { presentImage } from '@image-host/backend-data/presenters/ImagePresenter';
 import type { ImageRow } from '@image-host/shared/model';
@@ -22,22 +21,27 @@ const row: ImageRow = {
 };
 
 describe('AppConfiguration', () => {
-  it('defaults the environment to development', () => {
-    expect(ConfigurationManager.environment.get({})).toBe('development');
-    expect(ConfigurationManager.environment.isProduction({})).toBe(false);
+  it('defaults the environment to production, so a deploy that forgets it gets the strict answer', () => {
+    expect(ConfigurationManager.environment.get({})).toBe('production');
+    expect(ConfigurationManager.environment.isProduction({})).toBe(true);
+    expect(ConfigurationManager.environment.isProduction({ ENVIRONMENT: '  ' })).toBe(true);
   });
 
-  it('recognises exactly the literal string production', () => {
-    // Not `prod`, not `PRODUCTION`. Several security gates key on this, so a
-    // loose reading would turn a typo into a bypass.
+  it('reads the environment case-insensitively and treats anything but production as not production', () => {
     expect(ConfigurationManager.environment.isProduction({ ENVIRONMENT: 'production' })).toBe(true);
+    expect(ConfigurationManager.environment.isProduction({ ENVIRONMENT: 'PRODUCTION' })).toBe(true);
     expect(ConfigurationManager.environment.isProduction({ ENVIRONMENT: 'prod' })).toBe(false);
-    expect(ConfigurationManager.environment.isProduction({ ENVIRONMENT: 'PRODUCTION' })).toBe(false);
   });
 
-  it('allows the dev bypass outside production and refuses it inside', () => {
-    expect(ConfigurationManager.auth.isBypassAllowed({ ENVIRONMENT: 'development' })).toBe(true);
-    expect(ConfigurationManager.auth.isBypassAllowed({ ENVIRONMENT: 'production' })).toBe(false);
+  it('allows the bypass only for an environment that names itself local or test', () => {
+    for (const environment of ['development', 'dev', 'local', 'test', 'Development']) {
+      expect(ConfigurationManager.auth.isBypassAllowed({ ENVIRONMENT: environment })).toBe(true);
+    }
+    // An allow-list: a deny-list on `production` would open `staging`, `Preview`, a typo and an unset variable.
+    for (const environment of ['production', 'staging', 'Preview', 'prodcution', '', undefined]) {
+      expect(ConfigurationManager.auth.isBypassAllowed({ ENVIRONMENT: environment })).toBe(false);
+    }
+    expect(ConfigurationManager.auth.isBypassAllowed({})).toBe(false);
   });
 
   it('strips trailing slashes from the team domain', () => {
@@ -73,14 +77,6 @@ describe('AppConfiguration', () => {
     expect(ConfigurationManager.auth.isDemoMode({ DEMO_MODE: 'true' })).toBe(true);
     expect(ConfigurationManager.auth.isDemoMode({ DEMO_MODE: 'TRUE' })).toBe(true);
     expect(ConfigurationManager.auth.isDemoMode({ DEMO_MODE: '1' })).toBe(false);
-  });
-});
-
-describe('JWKS cache', () => {
-  it('can be reset for a test that re-points the team domain', () => {
-    // The cache is process-wide and keyed by domain; without this a test would
-    // inherit another's memoized fetcher.
-    expect(() => resetJwksCacheForTests()).not.toThrow();
   });
 });
 

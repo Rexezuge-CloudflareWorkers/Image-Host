@@ -1,11 +1,6 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    // `ESNext`, matching `scripts/tsconfig.json` rather than the repo default
-    // `ES2022`. `test/scripts/*.test.ts` imports those modules, and `tsc` checks an
-    // imported file under the *importing* project's lib — so under ES2022 a test
-    // reaching `scripts/` reports `Property 'filter' does not exist on type
-    // 'MapIterator'` for code that is correct on its own.
     "target": "ES2022",
     "lib": ["ESNext", "DOM"],
     // The SPA suites under `test/web/**` are `.tsx`. Without this, importing
@@ -16,10 +11,6 @@
     "types": [
       "vitest/globals",
       "vite/client",
-      // `test/scripts/*.test.ts` imports `scripts/lib/**`, which uses `node:fs`
-      // and `process`. `types` is an explicit list, so it *replaces* the repo
-      // root's `["node"]` rather than extending it — without this entry those
-      // imports fail with TS2591 the moment a test reaches into `scripts/`.
       "node",
       // `cloudflare:test` — `test/integration/**` runs under the Workers pool and
       // imports it. Without this the module does not resolve, so typechecking those
@@ -35,6 +26,7 @@
       "@image-host/backend-services/*": ["../packages/backend-services/src/*"],
       "@image-host/provider-clients": ["../packages/provider-clients/src"],
       "@image-host/provider-clients/*": ["../packages/provider-clients/src/*"],
+      "@image-host/contracts": ["../packages/contracts/src"],
       "@image-host/shared": ["../packages/shared/src"],
       "@image-host/shared/*": ["../packages/shared/src/*"],
       "@image-host/web/*": ["../apps/web/src/*"],

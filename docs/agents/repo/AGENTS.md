@@ -34,9 +34,9 @@ The DAO ban is scoped to `@image-host/backend-data/dao` rather than the whole pa
 
 `packages/shared` is layer 0, so its schema module imports constants **relatively** (`../constants`). Reaching for `@image-host/shared/constants` from inside the package is the boundary rule reporting on a self-import.
 
-## `scripts/` and `functions/` are not workspace packages
+## `functions/` is not a workspace package
 
-`pnpm run typecheck` reaches them through `typecheck:scripts` and `typecheck:functions`, so a new directory there needs its own script or nothing checks it at all. `functions/[[path]].ts` is the Cloudflare Pages entrypoint that proxies to the worker over the `API_WORKER` service binding, which is the one place the two wrangler templates are coupled. `scripts/README.md` documents the entrypoint-vs-module convention (`#!` files export nothing, so `unicorn/no-exports-in-scripts` leaves them lintable).
+`pnpm run typecheck` reaches it through `typecheck:functions`. `functions/[[path]].ts` is the Cloudflare Pages entrypoint that proxies to the worker over the `API_WORKER` service binding, which is the one place the two wrangler templates are coupled. There is no `scripts/` directory: the family tooling (`prepare-wrangler`, `init-secrets`, `migrations`, `spa-shell`, `god-files`) is the `rexezuge` CLI from `@rexezuge/cli`.
 
 `test/` **is** a workspace project, so `pnpm -r typecheck` and `pnpm run lint` both reach it. It has its own `node_modules`, which is why both Vitest projects re-list `**/node_modules/**` in `exclude` — naming `exclude` at all replaces Vitest's defaults rather than adding to them.
 
@@ -46,7 +46,7 @@ The DAO ban is scoped to `@image-host/backend-data/dao` rather than the whole pa
 pnpm install
 pnpm run checks          # checks:fast, then coverage, then integration
 pnpm run checks:fast     # typecheck + lint + god-files + migrations + SPA shell
-pnpm run typecheck       # -r, plus scripts/ and functions/
+pnpm run typecheck       # -r, plus functions/
 pnpm run lint            # eslint --fix --quiet
 pnpm run check:god-files # 300 warn / 400 error
 pnpm run validate:migrations   # read-only; refuses an edited or unlocked migration
@@ -66,7 +66,7 @@ Plain `pnpm` is canonical. `pnpm --filter @image-host/web run build` resolves to
 
 ## The gates
 
-**Aggregate coverage is `85 / 66 / 87 / 87`** (statements / branches / functions / lines), against a measured 86.46 / 68.16 / 88.19 / 88.18. This is a _ratchet_ — raise it as coverage improves, and never lower it to make CI green. The last raise came with the console's drop zone: the hook and its pre-checks live under `apps/web/src/{hooks,lib}`, which is counted, rather than in the JSX that calls them, which is not.
+**Aggregate coverage is `85 / 66 / 87 / 87`** (the manifest's `quality.coverage` floor) (statements / branches / functions / lines), against a measured 86.46 / 68.16 / 88.19 / 88.18. This is a _ratchet_ — raise it as coverage improves, and never lower it to make CI green. The last raise came with the console's drop zone: the hook and its pre-checks live under `apps/web/src/{hooks,lib}`, which is counted, rather than in the JSX that calls them, which is not.
 
 Read the report together with `pnpm run test:integration`: the node project reports `packages/backend-data/**` as thinly covered because the DAOs' real behaviour (`LIKE` escaping, `LIMIT ? OFFSET ?`, `meta.changes`) is exercised in the workerd suite instead, and that coverage is not reported by `test:coverage`.
 
@@ -82,13 +82,13 @@ There is **no per-file floor** (`check:coverage-floor` is not ported — there i
 
 | Adopted                                       | Notes                                                                                                                             |
 | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `defineRepoLintConfig`                        | Needs `extraIgnores: ['!scripts/**']` — see the header of `eslint.config.mjs`.                                                    |
+| `defineRepoLintConfig`                        | Reads scope and layers from `.rexezuge.jsonc`; nothing about the layout is restated in `eslint.config.mjs`.                       |
 | `defineRepoVitestConfig`                      | One file, two projects (node backend + jsdom web).                                                                                |
 | `defineIntegrationVitestConfig`               | Plus the workerd plugin/pool, passed through untouched by design.                                                                 |
 | `defineWebViteConfig` + `spaShellEmbedPlugin` | The plugin's default `root` is `process.cwd()`, which `pnpm --filter` sets to `apps/web`. `vite.config.ts` pins an absolute root. |
 | `createPagesProxy`                            | Strictly better than a hand-rolled copy: it strips every client-settable forwarding header.                                       |
 
-Nine files under `scripts/` are **byte-identical** to AWS-AccessBridge's, and `scripts/README.md` records which and why. Re-deriving them here would be the drift the family convergence exists to prevent.
+Everything that used to be vendored under `scripts/` is the `rexezuge` CLI now; `rexezuge doctor` flags a vendored copy. The family rules live in the SDK's [`conventions.md`](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/conventions.md) and [`design-charter.md`](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/design-charter.md).
 
 ## What is generated, and what is not
 
@@ -98,16 +98,14 @@ Nine files under `scripts/` are **byte-identical** to AWS-AccessBridge's, and `s
 | `apps/api/src/generated/spa-shell.ts` | the web build                                          | no — gitignored, verified by `verify:spa-shell`                                          |
 | `apps/web/dist/`                      | the web build                                          | no                                                                                       |
 | `migrations/migrations.lock.json`     | `pnpm run migrations:lock`, on adding a migration only | yes                                                                                      |
-| `wrangler.jsonc`                      | `scripts/deploy/prepare-wrangler-config.ts`            | no — gitignored                                                                          |
+| `wrangler.jsonc`                      | `rexezuge prepare-wrangler`                            | no — gitignored                                                                          |
 | `coverage/`                           | `pnpm run test:coverage`                               | no                                                                                       |
 
 A binding must appear in four places: `packages/backend-services/src/env.d.ts`, `apps/api/wrangler.template.jsonc`, the generated `worker-configuration.d.ts`, and `ServiceEnv`. A binding present in three of the four is the failure mode worth avoiding.
 
 ## CI
 
-`.github/workflows/continuous-integration.yml` runs **one job per check**, so a red pipeline names its failure rather than arriving inside a typecheck log: `typecheck`, `lint`, `migrations`, `god-files`, `unit-tests`, `integration-tests`, `build-web`, `spa-shell`. `spa-shell` builds the SPA itself rather than depending on `build-web` — that costs a second Vite build per run and buys a failure that says "the served shell is wrong". `continuous-deployment.yml` deploys the worker and the Pages target.
-
-Six `.github/` files are byte-identical to AWS-AccessBridge's: both composite actions, `dependabot.yml`, `.version`, `backup-main.yml`, `scheduled-version-update.yml`. `upstream-sync.yml` differs by one line (the upstream repository name). The job names are the documentation of what each one proves.
+Every `.github/workflows/*.yml` is a thin **caller** of a reusable workflow in `Rexezuge-CloudflareWorkers/SDK` (`@v1`), written by `rexezuge sync --write` with explicit `secrets:` mappings; the jobs switch on `.rexezuge.jsonc`. CI runs one job per gate (format, lint, typecheck, test with the coverage floor, integration, god-files, migrations, spa-shell or build-web, doctor). CD deploys the worker (`prepare-wrangler`, `init-secrets`, `d1 migrations apply`, the SPA build) and the Pages target. See the first-deploy note about the Telegram bot token in [`../runtime/AGENTS.md`](../runtime/AGENTS.md).
 
 `backup-d1.yml` is **not** ported — it is AWS-AccessBridge-local rather than kit-supplied, and it needs eleven backup scripts. D1 here holds image metadata, not credentials; add it when the metadata is worth nightly off-site copies, and port the scripts then rather than carrying dead workflow references now.
 
@@ -124,4 +122,4 @@ Six `.github/` files are byte-identical to AWS-AccessBridge's: both composite ac
 
 ## Adding a directory
 
-A new `apps/*` or `packages/*` directory needs a `package.json` with a `typecheck` script, a `tsconfig.json`, and a layer decision — which is a decision about what it may import, so add the `no-restricted-imports` block with it. A new `scripts/*` or `functions/*` directory needs its own `typecheck:*` script, since neither is in the workspace. Either way, add the area to the root [`AGENTS.md`](../../../AGENTS.md) index and write the guide in the same change.
+A new `apps/*` or `packages/*` directory needs a `package.json` with a `typecheck` script, a `tsconfig.json`, and a layer decision — which is a decision about what it may import, so add the layer in `.rexezuge.jsonc` with it. A new `functions/*` directory needs its own `typecheck:*` script, since it is not in the workspace. Either way, add the area to the root [`AGENTS.md`](../../../AGENTS.md) index and write the guide in the same change.

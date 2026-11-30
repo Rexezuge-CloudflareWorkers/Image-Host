@@ -1,16 +1,15 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from '@image-host/web/App';
-import { resetCurrentUserProbeForTests } from '@image-host/web/services/userService';
+import { currentUserGateLabels } from '@rexezuge/web/i18n';
 import { urlOf } from '../helpers/fetchUrl';
 
 /**
- * The three-state contract.
+ * The session gate: loading, anonymous, retry and authenticated.
  *
- * `null` while the probe is in flight is the third state, and it is what stops the
- * anonymous view flashing on every authenticated load. These tests assert each of
- * the three separately, because a two-state implementation passes "anonymous" and
- * "authenticated" and still fails in the browser.
+ * The kit's `LocalizedCurrentUserGate` decides: loading holds both views back (so the anonymous view never flashes on an
+ * authenticated load), 401/403 and "not the API's answer" are the landing page, and any other error is a retry screen
+ * rather than a landing page that tells a signed-in user to sign in again.
  */
 function stubMe(response: () => Promise<Response>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -33,7 +32,6 @@ function stubMe(response: () => Promise<Response>) {
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Content-Type': 'application/json' } });
 
 describe('App auth states', () => {
-  beforeEach(() => resetCurrentUserProbeForTests());
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -58,7 +56,7 @@ describe('App auth states', () => {
     render(<App />);
 
     // Not the landing page and not the console — the probe has not answered yet.
-    expect(screen.getByText(/checking your session/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(currentUserGateLabels('en').loading)).toBeInTheDocument();
     expect(screen.queryByText(/sign in to upload/i)).not.toBeInTheDocument();
 
     release?.();
@@ -89,6 +87,23 @@ describe('App auth states', () => {
     expect(document.body.textContent).not.toContain('<!doctype');
   });
 
+  it('shows a retry screen, not the landing page, when the API answers with a server error', async () => {
+    let healthy = false;
+    stubMe(() =>
+      Promise.resolve(
+        healthy ? json({ email: 'owner@example.com' }) : json({ Exception: { Type: 'ServiceUnavailable', Message: 'down' } }, 503),
+      ),
+    );
+    render(<App />);
+    const labels = currentUserGateLabels('en');
+    await waitFor(() => expect(screen.getByText(labels.errorTitle)).toBeInTheDocument());
+    expect(screen.queryByText(/sign in to upload/i)).not.toBeInTheDocument();
+
+    healthy = true;
+    fireEvent.click(screen.getByRole('button', { name: labels.retry }));
+    await waitFor(() => expect(screen.getByText('owner@example.com')).toBeInTheDocument());
+  });
+
   it('shows the console when the probe resolves', async () => {
     stubMe(() => Promise.resolve(json({ email: 'owner@example.com' })));
     render(<App />);
@@ -103,29 +118,5 @@ describe('App auth states', () => {
     await waitFor(() => expect(screen.getByText(/sign in to upload/i)).toBeInTheDocument());
     // `/user/` is the path Cloudflare Access is configured to intercept; `/` is not.
     expect(screen.getByRole('button', { name: /sign in to upload/i }).closest('a')).toHaveAttribute('href', '/user/');
-  });
-});
-
-describe('loadCurrentUser deduplication', () => {
-  beforeEach(() => resetCurrentUserProbeForTests());
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('issues one probe for concurrent callers', async () => {
-    // StrictMode mounts effects twice. Without dedup the console would render on
-    // whichever probe resolved last, and the network would see two.
-    const fetchMock = stubMe(() => Promise.resolve(json({ email: 'owner@example.com' })));
-    const { loadCurrentUser } = await import('@image-host/web/services/userService');
-    await Promise.all([loadCurrentUser(), loadCurrentUser(), loadCurrentUser()]);
-    expect(fetchMock.mock.calls.filter((call) => urlOf(call[0] ?? '/').includes('/user/me'))).toHaveLength(1);
-  });
-
-  it('re-fetches after the first settles', async () => {
-    const fetchMock = stubMe(() => Promise.resolve(json({ email: 'owner@example.com' })));
-    const { loadCurrentUser } = await import('@image-host/web/services/userService');
-    await loadCurrentUser();
-    await loadCurrentUser();
-    expect(fetchMock.mock.calls.filter((call) => urlOf(call[0] ?? '/').includes('/user/me'))).toHaveLength(2);
   });
 });

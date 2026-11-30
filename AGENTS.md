@@ -11,7 +11,8 @@ Users sign in with Cloudflare Zero Trust. Authenticated users upload/manage thei
 - API: [`apps/api/AGENTS.md`](apps/api/AGENTS.md)
 - Web: [`apps/web/AGENTS.md`](apps/web/AGENTS.md)
 - Data: [`packages/backend-data/AGENTS.md`](packages/backend-data/AGENTS.md)
-- Scripts: [`scripts/README.md`](scripts/README.md)
+- Contracts left to convert: none for the JSON API; upload stays hand-written, see [`docs/agents/contracts-todo.md`](docs/agents/contracts-todo.md)
+- Family rules: the SDK's [conventions](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/conventions.md) and [design charter](https://github.com/Rexezuge-CloudflareWorkers/SDK/blob/main/docs/design-charter.md)
 
 ## Invariants
 

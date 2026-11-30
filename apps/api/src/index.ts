@@ -1,2 +1,10 @@
-export { default } from './workers/ImageHostWorker';
-export { createApp } from './workers/ImageHostWorker';
+import { ImageHostWorker } from './workers/ImageHostWorker';
+
+const worker = new ImageHostWorker();
+
+export default {
+  fetch: (request: Request, env: Env, ctx: ExecutionContext) => worker.fetch(request, env, ctx),
+  scheduled: (event: ScheduledController, env: Env, ctx: ExecutionContext) => worker.scheduled(event, env, ctx),
+};
+
+export { createImageHostApp } from './workers/ImageHostWorker';

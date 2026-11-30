@@ -9,19 +9,27 @@
     "typecheck": "NODE_OPTIONS=--max-old-space-size=4096 tsc --noEmit"
   },
   "dependencies": {
+    "@cloudflare/vitest-pool-workers": "0.23.0",
     "@image-host/backend-data": "workspace:*",
     "@image-host/backend-services": "workspace:*",
+    "@image-host/contracts": "workspace:*",
     "@image-host/provider-clients": "workspace:*",
     "@image-host/shared": "workspace:*",
-    "@cloudflare/vitest-pool-workers": "0.23.0",
-    "@rexezuge/errors": "1.9.0",
+    "@rexezuge/contracts": "catalog:",
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/http": "catalog:",
+    "@rexezuge/runtime": "catalog:",
+    "@rexezuge/testing": "catalog:",
+    "@rexezuge/web": "catalog:",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "hono": "^4.13.16",
-    "jose": "^6.2.11",
+    "i18next": "^27.2.9",
+    "lucide-react": "1.80.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "zod": "^4.6.5"
+    "react-i18next": "^18.0.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

@@ -9,12 +9,20 @@ packages:
 allowBuilds:
   esbuild: true
   workerd: true
-minimumReleaseAgeExclude:
-  - '@rexezuge/d1@1.9.0'
-  - '@rexezuge/errors@1.9.0'
-  - '@rexezuge/http@1.9.0'
-  - '@rexezuge/identity@1.9.0'
-  - '@rexezuge/runtime@1.9.0'
-  - '@rexezuge/shared@1.9.0'
-  - '@rexezuge/tooling@1.9.0'
-  - '@rexezuge/web@1.9.0'
+
+# pnpm 11 reads settings from this file, not `.npmrc`, so `minimum-release-age=0`
+# carried there was doing nothing and pnpm's 24-hour default applied instead.
+# Set to 0 explicitly so newly published dependencies resolve immediately.
+minimumReleaseAge: 0
+
+catalog:
+  '@rexezuge/cli': 1.19.0
+  '@rexezuge/contracts': 1.19.0
+  '@rexezuge/d1': 1.19.0
+  '@rexezuge/errors': 1.19.0
+  '@rexezuge/http': 1.19.0
+  '@rexezuge/runtime': 1.19.0
+  '@rexezuge/shared': 1.19.0
+  '@rexezuge/testing': 1.19.0
+  '@rexezuge/tooling': 1.19.0
+  '@rexezuge/web': 1.19.0

@@ -27,7 +27,9 @@ export default defineWebViteConfig({
   // one — an `<img src="/i/...">` pointing at the dev server's own port would 404,
   // and the console's image previews would silently render as broken.
   proxy: {
-    '/user': { target: 'http://localhost:8787', changeOrigin: true },
+    // `origin: true` rewrites `Origin` / `Referer` to the worker's origin, so a local `/user` mutation passes the
+    // worker's origin guard (dev only; the kit refuses it for a non-loopback target).
+    '/user': { target: 'http://localhost:8787', changeOrigin: true, origin: true },
     '/i': { target: 'http://localhost:8787', changeOrigin: true },
   },
 
