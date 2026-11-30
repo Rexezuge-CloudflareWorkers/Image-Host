@@ -9,9 +9,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@image-host/contracts": "workspace:*",
     "@image-host/shared": "workspace:*",
+    "@rexezuge/errors": "catalog:",
+    "@rexezuge/web": "catalog:",
+    "i18next": "^27.2.9",
+    "lucide-react": "1.80.0",
     "react": "^19.2.8",
-    "react-dom": "^19.2.8"
+    "react-dom": "^19.2.8",
+    "react-i18next": "^18.0.3"
   },
   "devDependencies": {
     "@rexezuge/tooling": "catalog:",
