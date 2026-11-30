@@ -2,29 +2,26 @@
 
 Scope: `apps/web/**`. Parent index: [`../../AGENTS.md`](../../AGENTS.md). The route surfaces the SPA talks to: [`../api/AGENTS.md`](../api/AGENTS.md).
 
-## One document, three renders
+## One document, four renders
 
-The Worker serves the same shell to everyone, so the client decides what to show. `App.tsx` renders on one probe:
+The Worker serves the same shell to everyone, so the client decides what to show. `App.tsx` probes `GET /user/me` with the kit's `useCurrentUser` and renders through `LocalizedCurrentUserGate`:
 
-| `useCurrentUser().authorized` | Renders                              |
-| ----------------------------- | ------------------------------------ |
-| `null`                        | nothing but "Checking your session…" |
-| `false`                       | `PublicView` — the landing page      |
-| `true`                        | `ConsoleView` — upload + library     |
+| Probe state                                          | Renders                                   |
+| ---------------------------------------------------- | ----------------------------------------- |
+| loading                                              | the kit's spinner (no anonymous flash)    |
+| `401` / `403`, or "not the API's answer" (see below) | `PublicView` — the landing page           |
+| any other API error (`5xx`, `429`)                   | the kit's retry screen, `reload` on press |
+| a user                                               | `ConsoleView` — upload + library          |
 
-**The third state is the point.** With a boolean, anything rendering on `authorized === false` shows the anonymous view for as long as the probe takes and then swaps it for the console — a flash of the wrong page on every authenticated load. `null` is what lets both views hold back until the answer is known.
+**Loading is its own state** so the anonymous view never flashes on an authenticated load. **A `5xx` is not "signed out"**: it used to show the landing page and told a signed-in user to sign in again because the server hiccuped.
+
+**"Not the API's answer" is treated as signed out.** Cloudflare Access answers an unauthenticated `/user/*` request with a redirect to its login page. The browser reports that as a network failure (the client's error carries the thrown `TypeError` as its `cause`) or `fetch` returns the login page's HTML with a 2xx (a status below 400 and a malformed-body error). Either is "this did not come from the API", which is the one reading that is safe. The gate's labels are the kit's, in every supported locale; `src/i18n.ts` only boots the i18next runtime it reads (English bundle, empty).
 
 The sign-in affordance points at `/user/`, not `/`. `/user/` is the path Cloudflare Access is configured to intercept, so navigating there starts the login flow; `/` deliberately does not.
 
-## The probe is "did `GET /user/me` return 200 JSON"
+## The API client
 
-Everything else means **not** authenticated: a 401, a 302 to the Access login page, or the login page's HTML.
-
-That last case is the subtle one. `fetch` follows redirects, so an Access-gated `/user/me` returns the login page's **HTML with a 200**. `lib/api.ts`'s `extractErrorMessage` has a dedicated non-JSON `catch` branch for exactly this — without it, the login page's markup would be truncated into an error string and rendered. Any parse failure is treated as "not signed in", which is the only reading that is safe.
-
-## The probe is deduplicated
-
-`loadCurrentUser` memoizes the in-flight promise behind a **holder object** rather than a reassigned binding: React 19's StrictMode mounts effects twice, so without this the console would issue two `GET /user/me` requests on every load and render on whichever resolved last. The holder is cleared on settle so an explicit reload re-fetches.
+`src/lib/api.ts`: one `createApiClient` (same-origin, cookies only, no token in JavaScript) and `createContractClient(apiContract)` for the JSON endpoints. Errors are `ServiceError`s decoded from the family envelope: branch on `error.status`, show `error.message`. Upload is the exception, a plain `fetch` with the kit's `serviceErrorFromResponse` (`TODO(sdk)`: FormData body). Concurrent probes are not deduplicated by hand any more; the kit's hook owns the request.
 
 ## Conventions
 
@@ -41,8 +38,8 @@ That last case is the subtle one. `fetch` follows redirects, so an Access-gated 
 
 `vite.config.ts` pins an **absolute `root`** for `spaShellEmbedPlugin`. The plugin defaults to `process.cwd()`, which `pnpm --filter` sets to `apps/web` — the shell would be written to `apps/web/apps/api/...` and the build would still succeed. See [`../../docs/agents/runtime/AGENTS.md`](../../docs/agents/runtime/AGENTS.md).
 
-The dev server proxies both `/user` and `/i` to `http://localhost:8787`. The `/i` entry matters as much as the API one: an `<img src="/i/...">` pointing at the dev server's own port would 404 and the previews would render as broken.
+The dev server proxies both `/user` and `/i` to `http://localhost:8787`; `/user` uses the kit's `origin: true`, which rewrites `Origin` / `Referer` to the worker's origin so a local mutation passes the worker's origin guard. The `/i` entry matters as much as the API one: an `<img src="/i/...">` pointing at the dev server's own port would 404 and the previews would render as broken.
 
 ## Testing
 
-Suites live in `test/web/**` (jsdom) and import through the `@image-host/web/*` alias. `useCurrentUser`'s `active` flag guards against setting state after unmount, which under StrictMode would warn and can resurrect stale rows.
+Suites live in `test/web/**` (jsdom) and import through the `@image-host/web/*` alias. The probe's request/abort handling is the kit's.

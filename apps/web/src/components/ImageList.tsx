@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ImageView } from '../types';
 import { listImages, deleteImage, setImageBlocked } from '../services/imageService';
-import { BackendError } from '../lib/api';
+import { ServiceError } from '@rexezuge/errors';
 
 interface Props {
   email: string;
@@ -33,7 +33,7 @@ export function ImageList({ email }: Props) {
       setError(null);
     } catch (caught) {
       setBusy('error');
-      setError(caught instanceof BackendError ? caught.message : 'Unable to load your images.');
+      setError(caught instanceof ServiceError ? caught.message : 'Unable to load your images.');
     }
   }, [query]);
 
@@ -60,7 +60,7 @@ export function ImageList({ email }: Props) {
       .catch((caught: unknown) => {
         if (!active) return;
         setBusy('error');
-        setError(caught instanceof BackendError ? caught.message : 'Unable to load your images.');
+        setError(caught instanceof ServiceError ? caught.message : 'Unable to load your images.');
       });
     return () => {
       active = false;
@@ -79,7 +79,7 @@ export function ImageList({ email }: Props) {
   // Reloading the shell re-runs the probe, which is the only thing that can move
   // the app back to the anonymous view.
   function handleExpired(caught: unknown) {
-    if (caught instanceof BackendError && caught.status === 401) {
+    if (caught instanceof ServiceError && caught.status === 401) {
       location.assign('/user/');
       return true;
     }

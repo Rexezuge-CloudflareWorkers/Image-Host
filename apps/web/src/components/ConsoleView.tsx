@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { uploadImage } from '../services/imageService';
-import { BackendError } from '../lib/api';
+import { ServiceError } from '@rexezuge/errors';
 import { UPLOAD_ACCEPT, describeUploadProblem } from '../lib/upload';
 import { useFileDrop } from '../hooks/useFileDrop';
 import { ImageList } from './ImageList';
@@ -73,11 +73,11 @@ export function ConsoleView({ email }: Props) {
       // A 401 means the Zero Trust session lapsed between the probe and the POST.
       // Handled before the generic message because the redirect *is* the response —
       // setting an error on the way out would flash it at the user.
-      if (caught instanceof BackendError && caught.status === 401) {
+      if (caught instanceof ServiceError && caught.status === 401) {
         location.assign('/user/');
         return;
       }
-      setMessage({ text: caught instanceof BackendError ? caught.message : 'Upload failed.', kind: 'error' });
+      setMessage({ text: caught instanceof ServiceError ? caught.message : 'Upload failed.', kind: 'error' });
     } finally {
       setSubmitting(false);
     }
