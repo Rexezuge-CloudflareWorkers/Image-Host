@@ -13,9 +13,9 @@ export default defineRepoVitestConfig({
   root: new URL('.', import.meta.url).href,
 
   /**
-  The four packages under `packages/`.
+  The packages under `packages/`.
   */
-  packages: ['shared', 'backend-data', 'provider-clients', 'backend-services'],
+  packages: ['shared', 'backend-data', 'provider-clients', 'backend-services', 'contracts'],
 
   /**
    * Only `cloudflare:workers` is aliased. The family default also aliases

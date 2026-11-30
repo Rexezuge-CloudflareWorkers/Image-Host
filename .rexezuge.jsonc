@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/@rexezuge/tooling/schema/manifest.schema.json",
+  "name": "image-host",
+  "scope": "@image-host",
+  "features": {
+    // The SPA is embedded in the API worker as assets and also deployed to Pages, which proxies to the worker.
+    "web": { "pages": true, "spaShell": true, "pagesProject": "image-host-web" },
+    // LEGACY NAME: the deployed Worker's D1 binding predates the UPPER_SNAKE rule. Every deployer's WRANGLER_JSONC /
+    // WRANGLER_PATCH_JSON names it `ImageHostDB`, and prepare-wrangler's template-coverage check fails a deploy whose
+    // config lacks a binding the template declares, so renaming it would break every existing deployment at once.
+    "d1": {
+      "binding": "ImageHostDB",
+      "database": "image-host-db",
+      "migrationsDir": "migrations",
+      "legacyName": true,
+      "reason": "Deployed binding name used by every deployer's WRANGLER_JSONC; renaming it breaks existing deploys at the coverage check.",
+    },
+  },
+  "layers": [
+    { "name": "shared", "dir": "packages/shared", "mayImport": [] },
+    { "name": "backend-data", "dir": "packages/backend-data", "mayImport": ["shared"] },
+    { "name": "provider-clients", "dir": "packages/provider-clients", "mayImport": ["shared"] },
+    { "name": "backend-services", "dir": "packages/backend-services", "mayImport": ["shared", "backend-data", "provider-clients"] },
+    // The endpoints the SPA and the worker share: the shared zod schemas and @rexezuge/contracts only.
+    { "name": "contracts", "dir": "packages/contracts", "mayImport": ["shared"] },
+    // The API reaches DAOs and the Telegram client only through backend-services, resolved off the request scope.
+    // Type-only imports of them are allowed for route shapes.
+    {
+      "name": "api",
+      "dir": "apps/api",
+      "mayImport": ["shared", "backend-services", "contracts"],
+      "typeOnly": ["backend-data", "provider-clients"],
+      "http": true,
+    },
+    { "name": "web", "dir": "apps/web", "mayImport": ["contracts", "shared"], "browser": true },
+  ],
+  "quality": {
+    // The repo's current floor (vitest.config.mts), never lowered.
+    "coverage": { "lines": 87, "branches": 66, "functions": 87, "statements": 85 },
+  },
+  "extensions": {
+    "doctor": {
+      "disable": [
+        {
+          "id": "manifest.legacy-bindings",
+          "reason": "ImageHostDB is the D1 binding every existing deployment already carries in its WRANGLER_JSONC; renaming it to IMAGE_HOST_DB is deploy-affecting and is left to the owner (see features.d1.reason).",
+        },
+      ],
+    },
+  },
+}
