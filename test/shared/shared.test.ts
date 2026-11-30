@@ -116,16 +116,27 @@ describe('SetBlockedSchema', () => {
 });
 
 describe('UploadConstraints.mediaTypes', () => {
-  it('lists only types the service accepts, so the edge never admits what the service refuses', () => {
-    for (const type of UploadConstraints.mediaTypes) {
-      expect(ACCEPTED_MIME_PREFIXES.some((prefix) => type.startsWith(prefix))).toBe(true);
-    }
+  it('is the wildcard families of the accepted prefixes plus the exact PDF type', () => {
+    expect(UploadConstraints.mediaTypes).toEqual(['image/*', 'video/*', 'audio/*', 'application/pdf']);
   });
 
-  it('covers every type the extension table can produce under an accepted prefix', () => {
-    for (const extension of ['png', 'jpg', 'gif', 'webp', 'avif', 'svg', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'flac', 'pdf']) {
+  it('names exactly the accepted prefixes, so the edge never admits what the service refuses', () => {
+    const asPrefix = (type: string) => (type.endsWith('/*') ? type.slice(0, -1) : type);
+    expect(UploadConstraints.mediaTypes.map((type) => asPrefix(type))).toEqual([...ACCEPTED_MIME_PREFIXES]);
+  });
+
+  it('never lists active content: SVG is refused by the kit under a wildcard and must not be listed exactly', () => {
+    expect(UploadConstraints.mediaTypes as readonly string[]).not.toContain('image/svg+xml');
+    expect(UploadConstraints.mediaTypes.some((type) => type.includes('xml') || type.includes('html'))).toBe(false);
+  });
+
+  it('still covers the extension table for everything except SVG', () => {
+    for (const extension of ['png', 'jpg', 'gif', 'webp', 'avif', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'flac', 'pdf']) {
       const type = mimeForFileName(`a.${extension}`);
-      expect(UploadConstraints.mediaTypes as readonly string[]).toContain(type);
+      const covered = UploadConstraints.mediaTypes.some((allowed) =>
+        allowed.endsWith('/*') ? type.startsWith(allowed.slice(0, -1)) : type === allowed,
+      );
+      expect(covered).toBe(true);
     }
   });
 });

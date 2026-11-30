@@ -74,7 +74,7 @@ Two things have to line up or nothing authenticates:
 
 ## Storage notes
 
-Uploads use Telegram's `sendDocument`, never `sendPhoto`. `sendPhoto` downsamples to a 2560px maximum edge, recompresses, and refuses SVG and AVIF — for an image host that turns a transparent PNG into a corrupted one. `sendDocument` stores bytes verbatim; the cost is no inline preview inside Telegram itself.
+Uploads use Telegram's `sendDocument`, never `sendPhoto`. `sendPhoto` downsamples to a 2560px maximum edge, recompresses, and refuses SVG and AVIF — for an image host that turns a transparent PNG into a corrupted one. `sendDocument` stores bytes verbatim; the cost is no inline preview inside Telegram itself. SVG uploads (and any other active content such as HTML) are refused with a 415: the host serves uploads back from its own origin, where an SVG could run script.
 
 Telegram's `getFile` refuses to return a download URL above 20 MB, so `MAX_UPLOAD_BYTES` is capped there. A raise on one without the other produces an upload that succeeds and can never be served.
 

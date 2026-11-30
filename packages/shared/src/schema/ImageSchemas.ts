@@ -52,45 +52,12 @@ export const UploadConstraints = {
   */
   fieldName: 'file',
   /**
-   * The exact media types the edge accepts for the file part (a contract allow-list cannot hold a wildcard).
+   * The media types the edge accepts for the file part: the same families `ACCEPTED_MIME_PREFIXES` lets the service
+   * accept (`image/`, `video/`, `audio/`, `application/pdf`), as the kit's wildcard families plus the exact PDF type.
    *
-   * This is the enumerated form of `ACCEPTED_MIME_PREFIXES` (`image/`, `video/`, `audio/`, `application/pdf`), which the
-   * service still enforces. A type the browser sends that is not listed is a 415 at the edge; add it here, and the
-   * service accepts it as long as it has an accepted prefix.
-   * TODO(sdk): a `type/*` wildcard in a multipart file's `mediaTypes` would let this track the prefixes instead.
+   * A wildcard never admits active content: the kit answers 415 for `image/svg+xml`, `text/html`, anything ending in
+   * `+xml` and a part whose bytes sniff as SVG, HTML or XML, whatever it declares. SVG is therefore refused on purpose
+   * and must NOT be listed here: this host serves uploads back from its own origin, where an SVG would run script.
    */
-  mediaTypes: [
-    'image/avif',
-    'image/apng',
-    'image/bmp',
-    'image/gif',
-    'image/heic',
-    'image/heif',
-    'image/jpeg',
-    'image/jxl',
-    'image/png',
-    'image/svg+xml',
-    'image/tiff',
-    'image/vnd.microsoft.icon',
-    'image/webp',
-    'image/x-icon',
-    'video/mp4',
-    'video/mpeg',
-    'video/ogg',
-    'video/quicktime',
-    'video/webm',
-    'video/x-matroska',
-    'video/x-msvideo',
-    'video/3gpp',
-    'audio/aac',
-    'audio/flac',
-    'audio/mp4',
-    'audio/mpeg',
-    'audio/ogg',
-    'audio/opus',
-    'audio/wav',
-    'audio/webm',
-    'audio/x-wav',
-    'application/pdf',
-  ],
+  mediaTypes: ['image/*', 'video/*', 'audio/*', 'application/pdf'],
 } as const;

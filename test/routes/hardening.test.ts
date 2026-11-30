@@ -63,6 +63,54 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/**
+A multipart upload of one named file, to probe the media-type rules the kit enforces on the file part.
+*/
+async function fileUpload(name: string, type: string, content: BlobPart): Promise<Request> {
+  const form = new FormData();
+  form.append('file', new File([content], name, { type }));
+  const encoded = new Response(form);
+  const contentType = encoded.headers.get('content-type') ?? '';
+  return new Request(`${ORIGIN}/user/images`, {
+    method: 'POST',
+    body: await encoded.arrayBuffer(),
+    headers: { Origin: ORIGIN, 'Content-Type': contentType },
+  });
+}
+
+describe('upload media types', () => {
+  const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>';
+
+  it('refuses an SVG upload with 415 (active content is never admitted under the image/* wildcard)', async () => {
+    const response = await app.fetch(await fileUpload('logo.svg', 'image/svg+xml', SVG), env, testContext());
+    expect(response.status).toBe(415);
+  });
+
+  it('refuses SVG bytes disguised as another image type with 415', async () => {
+    const response = await app.fetch(await fileUpload('logo.gif', 'image/x-unlisted', SVG), env, testContext());
+    expect(response.status).toBe(415);
+  });
+
+  it('refuses HTML under an image name with 415', async () => {
+    const response = await app.fetch(await fileUpload('page.png', 'text/html', '<!doctype html><html></html>'), env, testContext());
+    expect(response.status).toBe(415);
+  });
+
+  it('refuses a type outside the accepted families with 415', async () => {
+    const response = await app.fetch(await fileUpload('a.zip', 'application/zip', 'PK'), env, testContext());
+    expect(response.status).toBe(415);
+  });
+
+  it.each([
+    ['clip.mp4', 'video/mp4'],
+    ['song.mp3', 'audio/mpeg'],
+    ['icon.ico', 'image/x-icon'],
+  ])('accepts %s (%s) through its family wildcard', async (name, type) => {
+    const response = await app.fetch(await fileUpload(name, type, 'bytes'), env, testContext());
+    expect(response.status).toBe(201);
+  });
+});
+
 describe('upload size', () => {
   it('passes an upload within the limit', async () => {
     const response = await app.fetch(await uploadRequest(500), env, testContext());

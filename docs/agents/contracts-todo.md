@@ -7,6 +7,6 @@ Done: `GET /user/me`, `GET /user/images`, `POST /user/images` (multipart, `201`)
 ## Remaining
 
 - `GET /i/:slug` streams bytes and `GET /health` is a probe; neither is a JSON endpoint, so both stay raw.
-- `TODO(sdk)`: a multipart file's `mediaTypes` takes exact types only, so `UploadConstraints.mediaTypes` enumerates the types behind the service's `image/`, `video/`, `audio/` and `application/pdf` prefixes. A `type/*` wildcard would remove the list.
+- None. The upload's `mediaTypes` is the wildcard families `image/*`, `video/*`, `audio/*` plus exact `application/pdf` (`UploadConstraints.mediaTypes`). The kit never admits active content under a wildcard, so SVG uploads are a `415` by design; do not list `image/svg+xml`.
 
 Differences a contract brings: a bad body or query is a `400` from the schema before the handler runs, an upload with a wrong or empty declared type is a `415` at the edge, and the endpoints appear in `/docs`.
