@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeSlug, SLUG_CHARACTER_SET } from '@image-host/shared/utils/slug';
 import { mimeForFileName, ACCEPTED_MIME_PREFIXES } from '@image-host/shared/utils/mime';
 import { MAX_UPLOAD_BYTES, DEFAULT_PAGE_SIZE } from '@image-host/shared/constants';
-import { ListImagesQuerySchema, SetBlockedSchema } from '@image-host/shared/schema';
+import { ListImagesQuerySchema, SetBlockedSchema, UploadConstraints } from '@image-host/shared/schema';
 
 describe('makeSlug', () => {
   it('produces the requested length', () => {
@@ -96,6 +96,7 @@ describe('ListImagesQuerySchema', () => {
   });
 
   it('treats an empty query as absent', () => {
+    expect(ListImagesQuerySchema.parse({}).q).toBeUndefined();
     // `?q=` must not become a search for the empty string, which would match
     // every row and make the list look broken.
     expect(ListImagesQuerySchema.parse({ q: '' }).q).toBeUndefined();
@@ -111,5 +112,20 @@ describe('SetBlockedSchema', () => {
     expect(SetBlockedSchema.safeParse({ blocked: true }).success).toBe(true);
     expect(SetBlockedSchema.safeParse({ blocked: 'true' }).success).toBe(false);
     expect(SetBlockedSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('UploadConstraints.mediaTypes', () => {
+  it('lists only types the service accepts, so the edge never admits what the service refuses', () => {
+    for (const type of UploadConstraints.mediaTypes) {
+      expect(ACCEPTED_MIME_PREFIXES.some((prefix) => type.startsWith(prefix))).toBe(true);
+    }
+  });
+
+  it('covers every type the extension table can produce under an accepted prefix', () => {
+    for (const extension of ['png', 'jpg', 'gif', 'webp', 'avif', 'svg', 'mp4', 'mov', 'webm', 'mp3', 'wav', 'flac', 'pdf']) {
+      const type = mimeForFileName(`a.${extension}`);
+      expect(UploadConstraints.mediaTypes as readonly string[]).toContain(type);
+    }
   });
 });

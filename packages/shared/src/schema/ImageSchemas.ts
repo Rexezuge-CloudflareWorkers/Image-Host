@@ -22,10 +22,7 @@ export const ListImagesQuerySchema = z.object({
   q: z
     .string()
     .max(200)
-    // `nullish`, not `optional`: chanfana's query parser turns `?q=` into `null` before the schema sees it, so a
-    // string-only schema answers 400 to the cleared search box instead of treating it as absent.
-    // TODO(sdk): chanfana (via the kit's registerContract) should leave an empty query value as an empty string.
-    .nullish()
+    .optional()
     .transform((value) => value?.trim() ?? '')
     .transform((value) => (value.length > 0 ? value : undefined)),
 });
@@ -54,4 +51,46 @@ export const UploadConstraints = {
   The multipart field name. The client sends `file`.
   */
   fieldName: 'file',
+  /**
+   * The exact media types the edge accepts for the file part (a contract allow-list cannot hold a wildcard).
+   *
+   * This is the enumerated form of `ACCEPTED_MIME_PREFIXES` (`image/`, `video/`, `audio/`, `application/pdf`), which the
+   * service still enforces. A type the browser sends that is not listed is a 415 at the edge; add it here, and the
+   * service accepts it as long as it has an accepted prefix.
+   * TODO(sdk): a `type/*` wildcard in a multipart file's `mediaTypes` would let this track the prefixes instead.
+   */
+  mediaTypes: [
+    'image/avif',
+    'image/apng',
+    'image/bmp',
+    'image/gif',
+    'image/heic',
+    'image/heif',
+    'image/jpeg',
+    'image/jxl',
+    'image/png',
+    'image/svg+xml',
+    'image/tiff',
+    'image/vnd.microsoft.icon',
+    'image/webp',
+    'image/x-icon',
+    'video/mp4',
+    'video/mpeg',
+    'video/ogg',
+    'video/quicktime',
+    'video/webm',
+    'video/x-matroska',
+    'video/x-msvideo',
+    'video/3gpp',
+    'audio/aac',
+    'audio/flac',
+    'audio/mp4',
+    'audio/mpeg',
+    'audio/ogg',
+    'audio/opus',
+    'audio/wav',
+    'audio/webm',
+    'audio/x-wav',
+    'application/pdf',
+  ],
 } as const;
