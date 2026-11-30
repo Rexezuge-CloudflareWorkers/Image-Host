@@ -44,24 +44,19 @@ pnpm exec wrangler dev --config ./wrangler.jsonc
 `wrangler.jsonc` is gitignored. Materialize it once with:
 
 ```bash
-pnpm exec tsx scripts/deploy/prepare-wrangler-config.ts
+pnpm exec rexezuge prepare-wrangler
 ```
 
-Then fill in `TELEGRAM_CHAT_ID`, and put your `@BotFather` token in the Secrets Store:
+Then fill in `TELEGRAM_CHAT_ID`, and put your `@BotFather` token in the Secrets Store as `image-host-telegram-bot-token` (`wrangler secrets-store secret create <store-id> --name image-host-telegram-bot-token --scopes workers --remote`). The deploy never overwrites it.
 
-```bash
-TG_BOT_TOKEN=... pnpm exec tsx scripts/deploy/init-secrets.ts
-```
-
-For local development, add `DEV_AUTH_EMAIL` and `TELEGRAM_CHAT_ID` to `.dev.vars` — the bypass is refused whenever `ENVIRONMENT` is `production`.
+For local development, add `ENVIRONMENT=development`, `DEV_AUTH_EMAIL` and `TELEGRAM_CHAT_ID` to `.dev.vars` — the bypass is honoured only for a local `ENVIRONMENT` (`development`, `dev`, `local`, `test`) and ignored otherwise.
 
 ## Deployment
 
-| Secret                  | Purpose                                       |
-| ----------------------- | --------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | Deploy                                        |
-| `CLOUDFLARE_ACCOUNT_ID` | Deploy                                        |
-| `TG_BOT_TOKEN`          | Supplied to the Secrets Store on first deploy |
+| Secret                  | Purpose |
+| ----------------------- | ------- |
+| `CLOUDFLARE_API_TOKEN`  | Deploy  |
+| `CLOUDFLARE_ACCOUNT_ID` | Deploy  |
 
 | Variable                        | Purpose                                                   |
 | ------------------------------- | --------------------------------------------------------- |
@@ -73,9 +68,9 @@ For local development, add `DEV_AUTH_EMAIL` and `TELEGRAM_CHAT_ID` to `.dev.vars
 Two things have to line up or nothing authenticates:
 
 1. **An Access application covering `/user/*`** on the Worker hostname. `/i/:slug` and `/` must stay _outside_ it, or share links break.
-2. **`TEAM_DOMAIN` and `POLICY_AUD`**, or worker-level Access. With both set the Worker verifies the `CF-Access-Jwt-Assertion` against your team's JWKS. With neither, it falls back to `ctx.access.getIdentity()` — which works if you used Cloudflare's one-click Access.
+2. **`TEAM_DOMAIN` and `POLICY_AUD`**, or the platform `ACCESS` binding. With both set the Worker verifies the `CF-Access-Jwt-Assertion` against your team's JWKS (and refuses an unverified email). With neither, it uses the `ACCESS` binding when your account provisions one; with no Access in front of it every `/user/*` request is a 401.
 
-`DEV_AUTH_EMAIL` is a local-only bypass and is **refused** under `ENVIRONMENT=production`.
+`DEV_AUTH_EMAIL` and `DEMO_MODE` are local-only bypasses, **ignored** unless `ENVIRONMENT` is `development`, `dev`, `local` or `test`.
 
 ## Storage notes
 
@@ -91,10 +86,10 @@ There is **no compatibility surface**. The old `/api/cfile/:name` and `/api/enab
 
 - [`docs/agents/repo/AGENTS.md`](docs/agents/repo/AGENTS.md) — workspace, commands, gates
 - [`docs/agents/runtime/AGENTS.md`](docs/agents/runtime/AGENTS.md) — bindings, build, migrations
-- [`apps/api/AGENTS.md`](apps/api/AGENTS.md) — routes, auth, CSRF
+- [`apps/api/AGENTS.md`](apps/api/AGENTS.md) — routes, auth, hardening
 - [`apps/web/AGENTS.md`](apps/web/AGENTS.md) — the three-state auth probe
 - [`packages/backend-data/AGENTS.md`](packages/backend-data/AGENTS.md) — DAOs and ownership
-- [`scripts/README.md`](scripts/README.md) — repo tooling
+- [`docs/agents/contracts-todo.md`](docs/agents/contracts-todo.md) — what is and is not a contract
 
 ## License
 
