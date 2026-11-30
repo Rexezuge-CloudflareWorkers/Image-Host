@@ -47,7 +47,7 @@ pnpm exec wrangler dev --config ./wrangler.jsonc
 pnpm exec rexezuge prepare-wrangler
 ```
 
-Then fill in `TELEGRAM_CHAT_ID`, and put your `@BotFather` token in the Secrets Store as `image-host-telegram-bot-token` (`wrangler secrets-store secret create <store-id> --name image-host-telegram-bot-token --scopes workers --remote`). The deploy never overwrites it.
+Then fill in `TELEGRAM_CHAT_ID`, and set the repository secret `EXTERNAL_SECRETS_JSON` to `{"TG_BOT_TOKEN": "<your @BotFather token>"}`. The first deploy creates `image-host-telegram-bot-token` in the Secrets Store from it and never overwrites it afterwards.
 
 For local development, add `ENVIRONMENT=development`, `DEV_AUTH_EMAIL` and `TELEGRAM_CHAT_ID` to `.dev.vars` — the bypass is honoured only for a local `ENVIRONMENT` (`development`, `dev`, `local`, `test`) and ignored otherwise.
 
