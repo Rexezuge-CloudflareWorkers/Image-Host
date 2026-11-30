@@ -8,7 +8,7 @@ import { SPA_HTML } from '@/generated/spa-shell';
 import { scopeMiddleware, userAuthentication } from '@/middleware';
 import type { ApiApp, ApiVariables } from '@/types';
 import { registerPublicRoutes } from './routes/PublicRoutes';
-import { registerContractRoutes, registerUploadRoute } from './routes/UserRoutes';
+import { registerContractRoutes } from './routes/UserRoutes';
 import { handleScheduled } from './scheduled';
 
 /**
@@ -28,21 +28,11 @@ The one path that takes a file: `POST /user/images`. An exact match, so no other
 const UPLOAD_PATH = '/user/images';
 
 /**
- * The `Cross-Origin-Resource-Policy` of a share-link response.
- *
- * The kit sets `same-origin` on every response, which makes a browser refuse to render `<img src="https://host/i/...">`
- * on any other site: the one thing a share link exists to do. Only `GET /i/:slug` is relaxed, after the kit has
- * answered, so every other path keeps the strict header.
- * TODO(sdk): a per-path `Cross-Origin-Resource-Policy` override in `createApiApp` would remove this wrapper.
- */
+The one public path whose bytes other sites embed: `GET /i/:slug`. The kit relaxes `Cross-Origin-Resource-Policy` for a
+`GET`/`HEAD` that answered 2xx or 304 here only; errors and every other path keep `same-origin`. It is not under
+`sensitivePaths` (the kit refuses a relaxed path that is).
+*/
 const SHARE_PATH = /^\/i\/[^/]+$/;
-
-function allowCrossOriginEmbedding(request: Request, response: Response): Response {
-  if (request.method !== 'GET' || !SHARE_PATH.test(new URL(request.url).pathname) || response.status !== 200) return response;
-  const relaxed = new Response(response.body, response);
-  relaxed.headers.set('Cross-Origin-Resource-Policy', 'cross-origin');
-  return relaxed;
-}
 
 /**
  * Builds the application.
@@ -72,11 +62,10 @@ function createImageHostApp(): ApiApp {
           { match: UPLOAD_PATH, maxBytes: AppConfiguration.fromEnv(env).getMaxUploadBytes(MAX_UPLOAD_BYTES) + MULTIPART_OVERHEAD_BYTES },
         ],
       }),
-      // The upload is multipart, which no JSON path may send. Excluding exactly this path (and nothing under it) is
-      // narrower than adding multipart to `allowed` for every `/user/*` mutation, and it fails closed: the route's own
-      // form parser answers 400 to a body that is not multipart.
-      contentType: { exclude: [UPLOAD_PATH] },
+      // The upload contract admits `multipart/form-data` for its own method and path only: no `contentType.exclude`.
     },
+    // A share link is embedded cross-site (`<img src="https://host/i/...">`); nothing else may be.
+    securityHeaders: { crossOriginResourcePolicy: { paths: [{ match: SHARE_PATH, policy: 'cross-origin' }] } },
     errors: {
       dailyLimit: isD1DailyLimitError,
     },
@@ -91,7 +80,6 @@ function createImageHostApp(): ApiApp {
     routes: (app, { hono }) => {
       registerPublicRoutes(hono);
       registerContractRoutes(app);
-      registerUploadRoute(hono);
 
       // The public shell. Served to everyone: the SPA renders an anonymous landing page or the console depending on
       // what `GET /user/me` reports. Navigating to `/user/` instead is what triggers the Zero Trust login flow.
@@ -109,7 +97,7 @@ class ImageHostWorker extends AbstractEntrypointWorker {
   private readonly app: ApiApp = createImageHostApp();
 
   protected async onRequest(request: Request, env: Env, ctx: WorkerExecutionContext): Promise<Response> {
-    return allowCrossOriginEmbedding(request, await this.app.fetch(request, env, ctx as unknown as ExecutionContext));
+    return await this.app.fetch(request, env, ctx as unknown as ExecutionContext);
   }
 
   /**

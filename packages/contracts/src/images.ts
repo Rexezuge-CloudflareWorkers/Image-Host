@@ -1,6 +1,6 @@
 import { defineContract, defineEndpoint } from '@rexezuge/contracts';
 import { z } from 'zod';
-import { ListImagesQuerySchema, SetBlockedSchema } from '@image-host/shared/schema';
+import { ListImagesQuerySchema, SetBlockedSchema, UploadConstraints } from '@image-host/shared/schema';
 
 /**
 An image as the API presents it. Mirrors `ImageView` in `@image-host/shared/model`.
@@ -25,15 +25,33 @@ const ImagePageSchema = z.object({
   total: z.number().int(),
 });
 
+const UploadedImageSchema = z.object({ success: z.literal(true), image: ImageViewSchema });
+
 const SuccessSchema = z.object({ success: z.literal(true) });
 
 const ImageIdParams = z.object({ id: z.string() });
 
 /**
- * The JSON image endpoints. Upload is not here: it is a multipart body, which contracts cannot declare.
- * TODO(sdk): a multipart/form-data body slot in defineEndpoint would let `POST /user/images` join this contract.
+ * The image endpoints. Upload is the one multipart body: one file part under `UploadConstraints.fieldName`, held to the
+ * upload ceiling and media-type allow-list by the kit (400 unknown part, 413 too large, 415 wrong type). The service
+ * still owns the domain checks (accepted prefixes, the env-configurable limit, the empty file).
  */
 const imagesContract = defineContract({
+  uploadImage: defineEndpoint({
+    method: 'POST',
+    path: '/user/images',
+    summary: 'Upload an image',
+    tags: ['images'],
+    auth: 'access',
+    status: 201,
+    body: {
+      kind: 'multipart',
+      files: {
+        [UploadConstraints.fieldName]: { maxBytes: UploadConstraints.maxBytes, mediaTypes: [...UploadConstraints.mediaTypes] },
+      },
+    },
+    response: UploadedImageSchema,
+  }),
   listImages: defineEndpoint({
     method: 'GET',
     path: '/user/images',
@@ -66,4 +84,4 @@ const imagesContract = defineContract({
   }),
 });
 
-export { ImagePageSchema, ImageViewSchema, imagesContract };
+export { ImagePageSchema, ImageViewSchema, UploadedImageSchema, imagesContract };

@@ -12,6 +12,7 @@ import { urlOf } from '../helpers/fetchUrl';
 const ORIGIN = 'https://img.example.com';
 const app = createImageHostApp();
 const FRAMING = 64 * 1024;
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
 function stubTelegram() {
   return vi.fn(async (input: RequestInfo | URL) => {
@@ -42,7 +43,10 @@ let env: Env;
  */
 async function uploadRequest(bytes: number, init: RequestInit = {}): Promise<Request> {
   const form = new FormData();
-  form.append('file', new File([new Uint8Array(bytes).fill(1)], 'photo.png', { type: 'image/png' }));
+  // The kit checks a PNG's leading bytes against its declared type, so the filler starts with the real signature.
+  const content = new Uint8Array(bytes).fill(1);
+  content.set(PNG_SIGNATURE.slice(0, bytes));
+  form.append('file', new File([content], 'photo.png', { type: 'image/png' }));
   const encoded = new Response(form);
   const contentType = encoded.headers.get('content-type') ?? '';
   const body = await encoded.arrayBuffer();
@@ -143,13 +147,34 @@ describe('content type', () => {
     expect(response.status).toBe(415);
   });
 
-  it('answers 400, not success, to a non-multipart body on the excluded upload path', async () => {
+  it('answers 415 to a non-multipart body on the upload path, with no content-type exclude', async () => {
     const response = await app.fetch(
       await uploadRequest(10, { body: 'not multipart', headers: { Origin: ORIGIN, 'Content-Type': 'text/plain' } }),
       env,
       testContext(),
     );
-    expect(response.status).toBe(400);
+    expect(response.status).toBe(415);
+  });
+
+  it('admits multipart on the upload path only: a JSON body there and multipart on a sibling are both 415', async () => {
+    const json = await app.fetch(
+      new Request(`${ORIGIN}/user/images`, {
+        method: 'POST',
+        body: '{}',
+        headers: { Origin: ORIGIN, 'Content-Type': 'application/json' },
+      }),
+      env,
+      testContext(),
+    );
+    expect(json.status).toBe(415);
+    const form = new FormData();
+    form.append('file', new File(['x'], 'a.png', { type: 'image/png' }));
+    const sibling = await app.fetch(
+      new Request(`${ORIGIN}/user/images/1/block`, { method: 'PUT', body: form, headers: { Origin: ORIGIN } }),
+      env,
+      testContext(),
+    );
+    expect(sibling.status).toBe(415);
   });
 
   it('accepts a body-less DELETE', async () => {
@@ -254,5 +279,18 @@ describe('cross-origin embedding of share links', () => {
     expect(me.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
     const missing = await worker.fetch(new Request(`${ORIGIN}/i/AbCdEfGh12345678`), env, testContext());
     expect(missing.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    const blockedShare = await worker.fetch(new Request(`${ORIGIN}/i/${uploaded.image.slug}`, { method: 'POST' }), env, testContext());
+    expect(blockedShare.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    const asset = await worker.fetch(new Request(`${ORIGIN}/`), env, testContext());
+    expect(asset.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+  });
+
+  it('does not relax a share link nested under another path or an upload response', async () => {
+    const worker = new ImageHostWorker();
+    const upload = await worker.fetch(await uploadRequest(10), env, testContext());
+    expect(upload.status).toBe(201);
+    expect(upload.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
+    const nested = await worker.fetch(new Request(`${ORIGIN}/i/a/b`), env, testContext());
+    expect(nested.headers.get('Cross-Origin-Resource-Policy')).toBe('same-origin');
   });
 });

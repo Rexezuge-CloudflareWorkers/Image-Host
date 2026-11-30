@@ -1,5 +1,5 @@
 export { CurrentUserSchema, userContract } from './user';
-export { ImagePageSchema, ImageViewSchema, imagesContract } from './images';
+export { ImagePageSchema, ImageViewSchema, UploadedImageSchema, imagesContract } from './images';
 
 import { defineContract } from '@rexezuge/contracts';
 import { imagesContract } from './images';

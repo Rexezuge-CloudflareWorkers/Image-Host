@@ -90,6 +90,18 @@ describe('the upload drop zone', () => {
     expect(screen.getByText(/\/i\/abcdefghijklmnop/)).toBeInTheDocument();
   });
 
+  it('declares a type from the extension when the browser left it empty, and sends no JSON content type', async () => {
+    const fetchMock = stubFetch();
+    render(<ConsoleView email="owner@example.com" />);
+    fireEvent(zone(), dragEvent('drop', { files: [new File(['png'], 'cat.png', { type: '' })] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+    await waitFor(() => expect(screen.getByText(/share link/i)).toBeInTheDocument());
+
+    const [post] = posts(fetchMock);
+    expect(((post?.body as FormData).get(UploadConstraints.fieldName) as File).type).toBe('image/png');
+    expect(new Headers(post?.headers).get('Content-Type')).toBeNull();
+  });
+
   it('stays lit while the pointer crosses the zone children, which is why it counts', () => {
     stubFetch();
     render(<ConsoleView email="owner@example.com" />);

@@ -1,7 +1,8 @@
-import { createApiClient, createContractClient, serviceErrorFromResponse } from '@rexezuge/web';
+import { createApiClient, createContractClient } from '@rexezuge/web';
 import { apiContract } from '@image-host/contracts';
 import type { ImageView } from '@image-host/shared/model';
 import { UploadConstraints } from '@image-host/shared/schema';
+import { mimeForFileName } from '@image-host/shared/utils';
 
 /**
  * The SPA's one transport: same-origin, cookies only, no token in JavaScript. Errors are `ServiceError`s decoded from
@@ -16,17 +17,16 @@ The typed call for every contract endpoint (`/user/me`, list, delete, block).
 export const api = createContractClient(apiContract, { apiClient });
 
 /**
- * `POST /user/images`, multipart. A contract cannot declare a multipart body and `createApiClient` always JSON-encodes
- * its `body`, so the upload is a plain `fetch` whose failures go through the kit's own decoder. `Content-Type` is left
- * unset so the browser adds the multipart boundary.
- * TODO(sdk): `createApiClient` passing a `FormData` body through untouched would let this use the client (and its bookmarks).
+ * `POST /user/images`, multipart, through the contract client: it passes a `FormData` body through untouched and leaves
+ * `Content-Type` unset, so the browser adds the multipart boundary.
  */
 export async function uploadImage(file: File): Promise<{ success: true; image: ImageView }> {
   const formData = new FormData();
   // The field name is shared with the server, from the same module, so the two cannot drift into a 400 that only
   // reproduces in the browser.
-  formData.append(UploadConstraints.fieldName, file);
-  const response = await fetch('/user/images', { method: 'POST', body: formData });
-  if (!response.ok) throw await serviceErrorFromResponse(response);
-  return await response.json<{ success: true; image: ImageView }>();
+  // A browser may leave `type` empty; the server used to fall back to the extension, and the contract needs a declared
+  // type, so the same fallback is applied here.
+  const declared = file.type === '' ? new File([file], file.name, { type: mimeForFileName(file.name) }) : file;
+  formData.append(UploadConstraints.fieldName, declared);
+  return await api.uploadImage({ body: formData });
 }

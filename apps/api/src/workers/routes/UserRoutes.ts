@@ -1,10 +1,10 @@
 import { registerContract } from '@rexezuge/http/hono';
 import { BadRequestError } from '@rexezuge/errors';
 import { imagesContract, userContract } from '@image-host/contracts';
-import { Tokens } from '@image-host/backend-services/composition';
 import { UploadConstraints } from '@image-host/shared/schema';
+import { Tokens } from '@image-host/backend-services/composition';
 import { getScope } from '@/middleware';
-import type { ApiApp, ApiContext, RawApiApp } from '@/types';
+import type { ApiApp, ApiContext } from '@/types';
 
 /**
  * The authenticated half of the API. Every route here is owner-scoped: the address comes from the Zero Trust session
@@ -13,8 +13,8 @@ import type { ApiApp, ApiContext, RawApiApp } from '@/types';
  *
  * The JSON endpoints are `@image-host/contracts` endpoints, registered with the kit's `registerContract`: the zod
  * schemas validate the request, document it at `/docs`, and type the SPA's calls. A contract endpoint answers 401 when
- * the Access middleware did not run on its path, so unmounting auth cannot open one. Upload is a hand-written route
- * because a contract cannot declare a multipart body.
+ * the Access middleware did not run on its path, so unmounting auth cannot open one. Upload is one of them: its
+ * multipart body is parsed and held to the file limit and media-type allow-list by the kit.
  */
 function registerContractRoutes(app: ApiApp): void {
   /**
@@ -28,6 +28,14 @@ function registerContractRoutes(app: ApiApp): void {
   });
 
   registerContract(app, imagesContract, {
+    // 201: the slug is new and the share link did not exist before. The kit has already enforced the file part, its
+    // ceiling and its media type; `ImageService.upload` owns the domain checks (accepted prefixes, the env-configurable
+    // limit, an empty file) and the Telegram write.
+    uploadImage: async ({ body }, c) => {
+      const images = await getScope(c).get(Tokens.ImageService);
+      const { image } = await images.upload(ownerEmail(c), originOf(c), body.files[UploadConstraints.fieldName]);
+      return { success: true as const, image };
+    },
     listImages: async ({ query }, c) => {
       const images = await getScope(c).get(Tokens.ImageService);
       const page = await images.listOwned(ownerEmail(c), originOf(c), query.page, query.pageSize, query.q);
@@ -41,22 +49,6 @@ function registerContractRoutes(app: ApiApp): void {
       await (await getScope(c).get(Tokens.ImageService)).setBlocked(ownerEmail(c), parseId(params.id), body.blocked);
       return { success: true as const };
     },
-  });
-}
-
-/**
- * Upload: `POST /user/images`, multipart, answered 201 (the slug is new and the share link did not exist before).
- *
- * Its size ceiling is the kit's per-path `maxBodyBytes` (see `ImageHostWorker`), checked before this handler reads a
- * byte; `ImageService.upload` then enforces the exact `MAX_UPLOAD_BYTES`. The content-type guard is excluded for this
- * one path and fails closed anyway: `readForm` answers 400 to anything that is not a parseable multipart body.
- */
-function registerUploadRoute(app: RawApiApp): void {
-  app.post('/user/images', async (c) => {
-    const file = readUploadedFile(await readForm(c));
-    const images = await getScope(c).get(Tokens.ImageService);
-    const { image } = await images.upload(ownerEmail(c), originOf(c), file);
-    return c.json({ success: true, image }, 201);
   });
 }
 
@@ -91,34 +83,4 @@ function parseId(raw: string | undefined): number {
   return id;
 }
 
-/**
- * Parses a multipart body.
- *
- * A malformed body is a 400 rather than the 500 an unhandled
- * `TypeError: Cannot read properties of undefined` would produce — the boundary
- * between "the client sent something wrong" and "we broke" is exactly what this
- * wrapper exists to hold.
- */
-async function readForm(c: ApiContext): Promise<FormData> {
-  try {
-    return await c.req.formData();
-  } catch {
-    throw new BadRequestError('Expected a multipart/form-data body.');
-  }
-}
-
-/**
-The upload file, typed. A missing field is a 400 naming the field the client owes us.
-*/
-export function readUploadedFile(formData: FormData): File {
-  const entry = formData.get(UploadConstraints.fieldName);
-  if (!(entry instanceof File)) {
-    throw new BadRequestError(`Missing multipart field "${UploadConstraints.fieldName}".`);
-  }
-  if (entry.size === 0) {
-    throw new BadRequestError('Uploaded file is empty.');
-  }
-  return entry;
-}
-
-export { registerContractRoutes, registerUploadRoute };
+export { registerContractRoutes };

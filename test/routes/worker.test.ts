@@ -203,7 +203,36 @@ describe('POST /user/images', () => {
       headers: { 'Content-Type': 'application/json' },
       body: '{}',
     });
+    expect(response.status).toBe(415);
+  });
+
+  it('rejects an unknown or repeated part', async () => {
+    const extra = await imageBody();
+    extra.append('note', 'hello');
+    expect((await call('/user/images', { method: 'POST', body: extra })).status).toBe(400);
+    const twice = await imageBody();
+    twice.append('file', new File(['x'], 'b.png', { type: 'image/png' }));
+    expect((await call('/user/images', { method: 'POST', body: twice })).status).toBe(400);
+  });
+
+  it('rejects bytes that contradict the declared type', async () => {
+    const form = new FormData();
+    form.append('file', new File(['not a png at all'], 'a.png', { type: 'image/png' }));
+    expect((await call('/user/images', { method: 'POST', body: form })).status).toBe(415);
+  });
+
+  it('keeps the service empty-file check', async () => {
+    const form = new FormData();
+    form.append('file', new File([], 'a.mp3', { type: 'audio/mpeg' }));
+    const response = await call('/user/images', { method: 'POST', body: form });
     expect(response.status).toBe(400);
+  });
+
+  it('documents the multipart body at /openapi.json', async () => {
+    const spec = await json<{ paths: Record<string, { post?: { requestBody?: { content: Record<string, unknown> } } }> }>(
+      await call('/openapi.json'),
+    );
+    expect(Object.keys(spec.paths['/user/images']?.post?.requestBody?.content ?? {})).toEqual(['multipart/form-data']);
   });
 
   it('rejects an unsupported type', async () => {
@@ -317,10 +346,10 @@ describe('error mask', () => {
 });
 
 /**
-A one-pixel PNG, so the upload is a real image the size check accepts.
+A PNG signature, so the upload passes the kit's check of a file's leading bytes against its declared type.
 */
 async function imageBody(): Promise<FormData> {
   const form = new FormData();
-  form.append('file', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'photo.png', { type: 'image/png' }));
+  form.append('file', new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'photo.png', { type: 'image/png' }));
   return form;
 }
