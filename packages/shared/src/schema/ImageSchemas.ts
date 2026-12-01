@@ -22,10 +22,7 @@ export const ListImagesQuerySchema = z.object({
   q: z
     .string()
     .max(200)
-    // `nullish`, not `optional`: chanfana's query parser turns `?q=` into `null` before the schema sees it, so a
-    // string-only schema answers 400 to the cleared search box instead of treating it as absent.
-    // TODO(sdk): chanfana (via the kit's registerContract) should leave an empty query value as an empty string.
-    .nullish()
+    .optional()
     .transform((value) => value?.trim() ?? '')
     .transform((value) => (value.length > 0 ? value : undefined)),
 });
@@ -54,4 +51,13 @@ export const UploadConstraints = {
   The multipart field name. The client sends `file`.
   */
   fieldName: 'file',
+  /**
+   * The media types the edge accepts for the file part: the same families `ACCEPTED_MIME_PREFIXES` lets the service
+   * accept (`image/`, `video/`, `audio/`, `application/pdf`), as the kit's wildcard families plus the exact PDF type.
+   *
+   * A wildcard never admits active content: the kit answers 415 for `image/svg+xml`, `text/html`, anything ending in
+   * `+xml` and a part whose bytes sniff as SVG, HTML or XML, whatever it declares. SVG is therefore refused on purpose
+   * and must NOT be listed here: this host serves uploads back from its own origin, where an SVG would run script.
+   */
+  mediaTypes: ['image/*', 'video/*', 'audio/*', 'application/pdf'],
 } as const;

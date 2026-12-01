@@ -4,7 +4,7 @@ Scope: `apps/api/**`. Parent index: [`../../AGENTS.md`](../../AGENTS.md). Runtim
 
 - `src/index.ts` — `fetch` and `scheduled` via `ImageHostWorker`.
 - `src/workers/ImageHostWorker.ts` — `ImageHostWorker extends AbstractEntrypointWorker` over `createApiApp` from `@rexezuge/http/hono`. The kit owns the middleware order (request id and logger, security headers, hardening, auth, rate limits), the error envelope and `/docs`; this file only configures them. `createImageHostApp()` is a factory so a test gets an isolated app. It also holds the one response tweak the kit cannot express (see "Share links").
-- `src/workers/routes/` — `PublicRoutes` (`/health`, `/i/:slug`), `UserRoutes` (the `@image-host/contracts` endpoints through `registerContract`, and the multipart upload route).
+- `src/workers/routes/` — `PublicRoutes` (`/health`, `/i/:slug`), `UserRoutes` (the `@image-host/contracts` endpoints through `registerContract`, including the multipart upload).
 - `src/workers/scheduled.ts` — the daily `image_views` retention prune, wired to `triggers.crons` in `apps/api/wrangler.template.jsonc`. A cron handler, not a Durable Object alarm: the prune is periodic, global and idempotent. The kit's worker base logs a throw (class name only) and contains it.
 - `src/middleware/` — `userAuthentication()` (the kit's `accessAuth` configured for this repo) and `scopeMiddleware` (the per-request service container, mounted as a `beforeAuth` hook).
 - `src/types.ts` — `ApiApp` / `ApiContext` / `ApiVariables` over the kit's `FamilyEnv`.
@@ -19,19 +19,19 @@ Scope: `apps/api/**`. Parent index: [`../../AGENTS.md`](../../AGENTS.md). Runtim
 
 ### Routes
 
-| Route                        | Auth       | Notes                                                                                         |
-| ---------------------------- | ---------- | --------------------------------------------------------------------------------------------- |
-| `GET /`                      | none       | `SPA_HTML` — same document for everyone                                                       |
-| `GET /user`                  | none       | `302` → `/user/` + search                                                                     |
-| `GET /health`                | none       | `{ ok: true, service: 'image-host' }`                                                         |
-| `GET /i/:slug`               | none       | streams bytes; fire-and-forget view telemetry                                                 |
-| `GET /user/me`               | Zero Trust | the client's auth probe (contract)                                                            |
-| `GET /user/images`           | Zero Trust | owner-scoped, paged, `?q=` searches `file_name` (contract)                                    |
-| `POST /user/images`          | Zero Trust | multipart, field `file`, `201` on success; hand-written (a contract cannot declare multipart) |
-| `DELETE /user/images/:id`    | Zero Trust | owner-scoped soft delete + `deleteMessage` (contract)                                         |
-| `PUT /user/images/:id/block` | Zero Trust | owner-scoped; a deleted image cannot be unblocked (contract)                                  |
-| `GET /user/*`                | Zero Trust | `SPA_HTML` — the authenticated console                                                        |
-| `GET /docs`, `/openapi.json` | Zero Trust | generated from the contracts; `no-store`                                                      |
+| Route                        | Auth       | Notes                                                                                 |
+| ---------------------------- | ---------- | ------------------------------------------------------------------------------------- |
+| `GET /`                      | none       | `SPA_HTML` — same document for everyone                                               |
+| `GET /user`                  | none       | `302` → `/user/` + search                                                             |
+| `GET /health`                | none       | `{ ok: true, service: 'image-host' }`                                                 |
+| `GET /i/:slug`               | none       | streams bytes; fire-and-forget view telemetry                                         |
+| `GET /user/me`               | Zero Trust | the client's auth probe (contract)                                                    |
+| `GET /user/images`           | Zero Trust | owner-scoped, paged, `?q=` searches `file_name` (contract)                            |
+| `POST /user/images`          | Zero Trust | multipart, field `file`, `201` on success; a contract with a `kind: 'multipart'` body |
+| `DELETE /user/images/:id`    | Zero Trust | owner-scoped soft delete + `deleteMessage` (contract)                                 |
+| `PUT /user/images/:id/block` | Zero Trust | owner-scoped; a deleted image cannot be unblocked (contract)                          |
+| `GET /user/*`                | Zero Trust | `SPA_HTML` — the authenticated console                                                |
+| `GET /docs`, `/openapi.json` | Zero Trust | generated from the contracts; `no-store`                                              |
 
 ## Auth
 
@@ -48,14 +48,14 @@ Scope: `apps/api/**`. Parent index: [`../../AGENTS.md`](../../AGENTS.md). Runtim
 The kit's guards are on for `/user/*`; nothing is disabled globally.
 
 - **Origin:** a mutation must carry a same-origin `Origin` (or `Referer`); neither header present is a `403`. No exclude.
-- **Content type:** JSON only, `415` otherwise. One exclude, exactly `POST /user/images` (the multipart upload). It fails closed: the route's form parser answers `400` to anything that is not a multipart body, and the body ceiling and origin guard still apply to it.
+- **Content type:** JSON only, `415` otherwise. The upload contract is admitted for `multipart/form-data` on its own method and path only (no `exclude`); `registerContract` answers `400` for an unknown, repeated or missing part, `413` over the file limit and `415` for a media type outside `UploadConstraints.mediaTypes` (`image/*`, `video/*`, `audio/*`, exact `application/pdf`), for active content under those wildcards (SVG, HTML, any `+xml` type, or bytes that sniff as such: refused on purpose because this host serves uploads back, never list `image/svg+xml`), or for bytes that contradict a sniffed type (PNG, JPEG, GIF, WebP, AVIF, PDF). A browser file with an empty `type` gets one from its extension in the SPA before sending.
 - **Body size:** `1 MiB` everywhere; `MAX_UPLOAD_BYTES` (default 20 MiB) plus 64 KiB of multipart framing on `/user/images` only, resolved per request from the environment. `ImageService.upload` enforces the exact file limit after the edge guard.
 - **Rate limit:** 300 requests a minute per account on `/user/*`.
 - **`no-store`:** only `/user/`, `/docs` and `/openapi.json`. `/i/:slug` keeps `public, max-age=31536000, immutable`.
 
 ## Share links
 
-`GET /i/:slug` is embedded by other sites. The kit sets `Cross-Origin-Resource-Policy: same-origin` on every response, which would stop a browser rendering a shared image on any other origin, so `ImageHostWorker.onRequest` relaxes it to `cross-origin` on a `200` for `/i/:slug` only (`TODO(sdk)` for a per-path option). Every other response keeps the kit's strict headers.
+`GET /i/:slug` is embedded by other sites. The kit sets `Cross-Origin-Resource-Policy: same-origin` on every response, which would stop a browser rendering a shared image on any other origin, so `createApiApp` is given `securityHeaders.crossOriginResourcePolicy.paths` with the regexp `^/i/[^/]+$` and `cross-origin`. The kit relaxes only a `GET`/`HEAD` that answered 2xx or 304; errors and every other path keep `same-origin`, and a `sensitivePaths` path can never be relaxed.
 
 ## Error envelope
 

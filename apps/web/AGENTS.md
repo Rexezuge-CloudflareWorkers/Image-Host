@@ -21,7 +21,7 @@ The sign-in affordance points at `/user/`, not `/`. `/user/` is the path Cloudfl
 
 ## The API client
 
-`src/lib/api.ts`: one `createApiClient` (same-origin, cookies only, no token in JavaScript) and `createContractClient(apiContract)` for the JSON endpoints. Errors are `ServiceError`s decoded from the family envelope: branch on `error.status`, show `error.message`. Upload is the exception, a plain `fetch` with the kit's `serviceErrorFromResponse` (`TODO(sdk)`: FormData body). Concurrent probes are not deduplicated by hand any more; the kit's hook owns the request.
+`src/lib/api.ts`: one `createApiClient` (same-origin, cookies only, no token in JavaScript) and `createContractClient(apiContract)` for the JSON endpoints. Errors are `ServiceError`s decoded from the family envelope: branch on `error.status`, show `error.message`. Upload goes through the same client: `api.uploadImage({ body: FormData })`, which the kit passes through without JSON encoding. Concurrent probes are not deduplicated by hand any more; the kit's hook owns the request.
 
 ## Conventions
 

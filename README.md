@@ -47,7 +47,7 @@ pnpm exec wrangler dev --config ./wrangler.jsonc
 pnpm exec rexezuge prepare-wrangler
 ```
 
-Then fill in `TELEGRAM_CHAT_ID`, and put your `@BotFather` token in the Secrets Store as `image-host-telegram-bot-token` (`wrangler secrets-store secret create <store-id> --name image-host-telegram-bot-token --scopes workers --remote`). The deploy never overwrites it.
+Then fill in `TELEGRAM_CHAT_ID`, and set the repository secret `EXTERNAL_SECRETS_JSON` to `{"TG_BOT_TOKEN": "<your @BotFather token>"}`. The first deploy creates `image-host-telegram-bot-token` in the Secrets Store from it and never overwrites it afterwards.
 
 For local development, add `ENVIRONMENT=development`, `DEV_AUTH_EMAIL` and `TELEGRAM_CHAT_ID` to `.dev.vars` — the bypass is honoured only for a local `ENVIRONMENT` (`development`, `dev`, `local`, `test`) and ignored otherwise.
 
@@ -74,7 +74,7 @@ Two things have to line up or nothing authenticates:
 
 ## Storage notes
 
-Uploads use Telegram's `sendDocument`, never `sendPhoto`. `sendPhoto` downsamples to a 2560px maximum edge, recompresses, and refuses SVG and AVIF — for an image host that turns a transparent PNG into a corrupted one. `sendDocument` stores bytes verbatim; the cost is no inline preview inside Telegram itself.
+Uploads use Telegram's `sendDocument`, never `sendPhoto`. `sendPhoto` downsamples to a 2560px maximum edge, recompresses, and refuses SVG and AVIF — for an image host that turns a transparent PNG into a corrupted one. `sendDocument` stores bytes verbatim; the cost is no inline preview inside Telegram itself. SVG uploads (and any other active content such as HTML) are refused with a 415: the host serves uploads back from its own origin, where an SVG could run script.
 
 Telegram's `getFile` refuses to return a download URL above 20 MB, so `MAX_UPLOAD_BYTES` is capped there. A raise on one without the other produces an upload that succeeds and can never be served.
 

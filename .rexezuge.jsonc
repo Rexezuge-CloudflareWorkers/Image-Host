@@ -8,6 +8,9 @@
     // LEGACY NAME: the deployed Worker's D1 binding predates the UPPER_SNAKE rule. Every deployer's WRANGLER_JSONC /
     // WRANGLER_PATCH_JSON names it `ImageHostDB`, and prepare-wrangler's template-coverage check fails a deploy whose
     // config lacks a binding the template declares, so renaming it would break every existing deployment at once.
+    // The bot token is issued by @BotFather, so init-secrets cannot generate it. On the first deploy it is created from
+    // the `TG_BOT_TOKEN` entry of the `EXTERNAL_SECRETS_JSON` repository secret; an existing secret is never replaced.
+    "secrets": { "image-host-telegram-bot-token": { "source": "external", "env": "TG_BOT_TOKEN" } },
     "d1": {
       "binding": "ImageHostDB",
       "database": "image-host-db",
