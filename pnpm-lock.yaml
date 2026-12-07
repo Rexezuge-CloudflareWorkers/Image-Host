@@ -16,8 +16,8 @@ catalogs:
       specifier: 1.22.1
       version: 1.22.1
     '@rexezuge/errors':
-      specifier: 1.22.1
-      version: 1.22.1
+      specifier: 2.0.0
+      version: 2.0.0
     '@rexezuge/http':
       specifier: 1.22.1
       version: 1.22.1
@@ -55,7 +55,7 @@ importers:
         version: 1.22.1
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/http':
         specifier: 'catalog:'
         version: 1.22.1(chanfana@3.7.0)(hono@4.13.16)(zod@4.6.7)
@@ -160,7 +160,7 @@ importers:
         version: 1.22.1
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/http':
         specifier: 'catalog:'
         version: 1.22.1(chanfana@3.7.0)(hono@4.13.16)(zod@4.6.7)
@@ -194,7 +194,7 @@ importers:
         version: link:../../packages/shared
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/web':
         specifier: 'catalog:'
         version: 1.22.1(i18next@27.2.10(typescript@6.0.3))(lucide-react@1.80.0(@types/react@19.3.0)(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-i18next@18.0.3(@types/react@19.3.0)(i18next@27.2.10(typescript@6.0.3))(react@19.3.1)(typescript@6.0.3))(react@19.3.1)(zod@4.6.7)
@@ -246,7 +246,7 @@ importers:
         version: 1.22.1
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/shared':
         specifier: 'catalog:'
         version: 1.22.1
@@ -271,7 +271,7 @@ importers:
         version: link:../shared
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/shared':
         specifier: 'catalog:'
         version: 1.22.1
@@ -306,7 +306,7 @@ importers:
         version: link:../shared
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/shared':
         specifier: 'catalog:'
         version: 1.22.1
@@ -359,7 +359,7 @@ importers:
         version: 1.22.1(zod@4.6.7)
       '@rexezuge/errors':
         specifier: 'catalog:'
-        version: 1.22.1
+        version: 2.0.0
       '@rexezuge/http':
         specifier: 'catalog:'
         version: 1.22.1(chanfana@3.7.0)(hono@4.13.16)(zod@4.6.7)
@@ -1450,6 +1450,9 @@ packages:
 
   '@rexezuge/errors@1.22.1':
     resolution: {integrity: sha512-IxAkoVerf/zMNCfjE5lRWCvIKuYMFvuMB0SGhG2r8Ox/BOodKJ6NPyI0hAphHdevVUv8D9W9vQmK8WV+2AN91w==}
+
+  '@rexezuge/errors@2.0.0':
+    resolution: {integrity: sha512-JnprCrjzutqe1RqpABvZoyH4mmlcW4X02wbeL0BmGaMJ66irg+lZ7uVqkBJw4G6tUmBbsXWrF3vHYKMSxhG7Aw==}
 
   '@rexezuge/http@1.22.1':
     resolution: {integrity: sha512-mSygnmp69u+VUaJpLmSkEQ+494qSYnIctUs/Bk8u/+BciZ1whrFJXmeIK6MA4bdF1wiAfjjaUSQ1EJAVRilISA==}
@@ -3885,6 +3888,8 @@ snapshots:
       '@rexezuge/shared': 1.22.1
 
   '@rexezuge/errors@1.22.1': {}
+
+  '@rexezuge/errors@2.0.0': {}
 
   '@rexezuge/http@1.22.1(chanfana@3.7.0)(hono@4.13.16)(zod@4.6.7)':
     dependencies:
